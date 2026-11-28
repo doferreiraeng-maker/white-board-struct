@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { UnzipFileFilter, Zippable } from 'fflate';
-import { defaultGrid, initialCamera, MAX_MIND_MAP_LABEL, MAX_MIND_MAP_TOPICS, mindMapChildren, usedImageIds } from './model.ts';
+import { minMapFitZoom, defaultGrid, initialCamera, MAX_MIND_MAP_LABEL, MAX_MIND_MAP_TOPICS, mindMapChildren, withBranchSides, usedImageIds } from './model.ts';
 import type { Asset, Board, BoardDocument, Camera, Item, MindMapTopic } from './model.ts';
 
 export const EXT = '.wbs';
@@ -34,6 +34,7 @@ const color = (v: unknown) => typeof v === 'string' && /^#[a-f\d]{6}$/i.test(v);
 const positive = (v: unknown, max: number) => number(v) && v > 0 && v <= max;
 function isTopic(v: unknown): v is MindMapTopic {
   return object(v) && id(v.id) && (v.parentId === null || id(v.parentId)) &&
+    (v.side === undefined || v.side === 'right' || v.side === 'left') &&
     string(v.label, MAX_MIND_MAP_LABEL) && !!v.label.trim();
 }
 function validMindMap(v: Record<string, unknown>): boolean {
@@ -42,6 +43,7 @@ function validMindMap(v: Record<string, unknown>): boolean {
   const root = v.topics.find((topic) => topic.id === v.rootId);
   if (!root || root.parentId !== null || new Set(v.topics.map((topic) => topic.id)).size !== v.topics.length)
     return false;
+  if (v.topics.some(topic => topic.side && topic.parentId !== v.rootId)) return false;
   const children = mindMapChildren({ topics: v.topics });
   const stack = [root];
   // With one parent per ID and a root without a parent, cycles and orphans are unreachable.
@@ -79,7 +81,7 @@ function isItem(v: unknown): v is Item {
   return v.kind === 'image' && id(v.asset) && string(v.alt, 1024);
 }
 function validCamera(v: unknown): v is Camera {
-  return object(v) && number(v.x) && number(v.y) && number(v.zoom) && v.zoom >= 0.08 && v.zoom <= 12;
+  return object(v) && number(v.x) && number(v.y) && number(v.zoom) && v.zoom >= minMapFitZoom && v.zoom <= 12;
 }
 export function validImage(bytes: Uint8Array, mime: string) {
   if (mime === 'image/png') return [137, 80, 78, 71, 13, 10, 26, 10].every((n, i) => bytes[i] === n);
@@ -245,7 +247,7 @@ function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2) {
     !validCamera(camera)
   )
     throw broken();
-  const items = b.items;
+  const items = b.items.map(item => item.kind === 'mind-map' ? withBranchSides(item) : item);
   if (version === 1 && items.some((i) => i.kind === 'mind-map')) throw broken();
   if (new Set(items.map((i) => i.id)).size !== items.length) throw broken();
   const shapes = new Set(items.filter((i) => i.kind === 'shape').map((i) => i.id));

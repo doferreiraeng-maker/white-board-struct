@@ -17,7 +17,7 @@ Cada traço, arraste, passagem da borracha ou edição de texto concluída ocupa
 
 ### Criar um mapa mental
 
-Escolha **Mapa mental** (G), clique onde deseja posicionar o tema central e dê um nome a ele. Selecione um tópico e clique em **Adicionar ramo** para criar um filho. A ordem de criação organiza os irmãos de cima para baixo.
+Escolha **Mapa mental** (G), clique onde deseja posicionar o tema central e dê um nome a ele. Selecione um tópico e clique em **Adicionar ramo** para criar um filho. Os ramos criados na raiz se distribuem pelos dois lados. Os irmãos inseridos acima ou abaixo ficam no lado do tópico selecionado. As caixas se ajustam ao texto e reservam espaço para os descendentes. Use **Ajustar este mapa à tela** para enquadrar o mapa selecionado. O arquivo `.wbs` conserva os lados, a ordem e o enquadramento.
 
 Com o foco em um tópico, use **Tab** para criar um filho, **Enter** para inserir um irmão abaixo e **Shift+Enter** para inserir acima. Na raiz, os comandos de irmão criam um ramo no primeiro nível. As setas percorrem os tópicos pela posição no quadro. **Esc** volta à ferramenta Selecionar e **Shift+Tab** volta ao controle anterior.
 

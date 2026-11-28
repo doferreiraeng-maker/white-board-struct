@@ -58,4 +58,5 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById('root')!).render(<App />);
+const render = () => createRoot(document.getElementById('root')!).render(<App />);
+void document.fonts.load('600 16px Barlow').then(render, render);

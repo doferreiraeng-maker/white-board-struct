@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { Ref, PointerEvent as ReactPointerEvent } from 'react';
-import { bounds, edges, fit, removeItems, uid, world, zoomAt } from './model';
+import { minMapFitZoom, bounds, edges, fit, removeItems, uid, world, zoomAt } from './model';
 import type { Board, Camera, Caption, Figure, Ink, Item, MindMap, Point, ShapeKind, Tool } from './model';
 import { checkImageCapacity } from './archive';
 import { imageAsset, Scene } from './scene';
@@ -17,7 +17,7 @@ export type CanvasActions = {
   cancel(): void;
   hasPending(): boolean;
   snapshot(): Board;
-  fit(): void;
+  fit(map?: MindMap): void;
   zoom(factor: number): void;
   images(files: File[]): Promise<void>;
   edit(): void;
@@ -253,7 +253,7 @@ export function BoardCanvas(p: Props) {
     cancel,
     hasPending: () => gestureChanged(gesture.current) || textChanged(editRef.current),
     snapshot: () => withText(withGesture(p.current(), gesture.current), editRef.current),
-    fit: () => setCamera(fit(p.current().items, view)),
+    fit: (map) => setCamera(map ? fit([map], view, minMapFitZoom) : fit(p.current().items, view)),
     zoom: (factor) => setCamera(zoomAt(camera.current, factor, { x: view.w / 2, y: view.h / 2 }, view)),
     images: (files) => insertImages(files),
     focusTopic,

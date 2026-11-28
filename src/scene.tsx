@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Asset, Board, Figure, Item, MindMap, Point } from './model';
-import { contentBounds, edges, labelLines, layoutMindMap, mindMapChildren, pathData, textWidth } from './model';
+import { contentBounds, edges, labelLines, layoutMindMap, mindMapChildren, pathData, topicFontSize, topicLineHeight } from './model';
 import { imageTypes, MAX_IMAGE, validImage } from './archive';
 
 function useImages(assets: Board['assets']) {
@@ -37,28 +37,6 @@ export const shapeText = (i: Figure) =>
   labelLines(i.label, i.w * (i.shape === 'decision' ? 0.65 : 0.85), 18);
 const mapInk = '#394ad0';
 const mapLink = '#6875bc';
-const topicFontSize = 16;
-const topicLineHeight = 18;
-function topicLines(label: string, width: number) {
-  const available = width - 24;
-  const lines = labelLines(label, available, topicFontSize).flatMap((line) => {
-    if (textWidth(line, topicFontSize) <= available) return [line];
-    const parts: string[] = [];
-    let part = '';
-    for (const character of line) {
-      if (part && textWidth(part + character, topicFontSize) > available) {
-        parts.push(part);
-        part = '';
-      }
-      part += character;
-    }
-    return [...parts, part];
-  });
-  if (lines.length <= 3) return lines;
-  const last = Array.from(lines[2]);
-  while (textWidth(last.join('') + '…', topicFontSize) > available) last.pop();
-  return [lines[0], lines[1], last.join('') + '…'];
-}
 const topicBaseline = (height: number, lines: number, n: number) =>
   height / 2 + (n - (lines - 1) / 2) * topicLineHeight + 5;
 
@@ -80,9 +58,8 @@ function MindMapGlyph({ map, activeTopic, interactive }: {
           <path d={path} stroke={mapLink} strokeWidth="2.5" />
         </g>
       ))}
-      {nodes.map(({ topic, x, y, w, h, level }) => {
+      {nodes.map(({ topic, x, y, w, h, level, lines }) => {
         const root = topic.id === map.rootId, active = topic.id === activeTopic;
-        const lines = topicLines(topic.label, w);
         const siblings = topic.parentId === null ? undefined : children.get(topic.parentId);
         return (
           <g
@@ -95,7 +72,7 @@ function MindMapGlyph({ map, activeTopic, interactive }: {
             tabIndex={interactive ? (topic.id === (activeTopic ?? map.rootId) ? 0 : -1) : undefined}
             aria-level={interactive ? level : undefined}
             aria-selected={interactive ? active : undefined}
-            aria-posinset={interactive ? (siblings?.indexOf(topic) ?? 0) + 1 : undefined}
+            aria-posinset={interactive ? (siblings?.findIndex(sibling => sibling.id === topic.id) ?? 0) + 1 : undefined}
             aria-setsize={interactive ? siblings?.length ?? 1 : undefined}
           >
             <title>{topic.label}</title>
@@ -272,7 +249,7 @@ function drawMindMap(ctx: CanvasRenderingContext2D, map: MindMap) {
   ctx.strokeStyle = mapLink;
   ctx.lineWidth = 2.5;
   for (const { path } of links) ctx.stroke(new Path2D(path));
-  for (const { topic, x, y, w, h } of nodes) {
+  for (const { topic, x, y, w, h, lines } of nodes) {
     const root = topic.id === map.rootId;
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 12);
@@ -284,7 +261,6 @@ function drawMindMap(ctx: CanvasRenderingContext2D, map: MindMap) {
     ctx.fillStyle = root ? '#fff' : '#26334b';
     ctx.font = `600 ${topicFontSize}px Barlow, sans-serif`;
     ctx.textAlign = 'center';
-    const lines = topicLines(topic.label, w);
     lines.forEach((line, n) => ctx.fillText(line, x + w / 2, y + topicBaseline(h, lines.length, n)));
   }
 }

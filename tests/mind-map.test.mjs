@@ -5,7 +5,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { cardFromPrefix, pack, unpack } from '../src/archive.ts';
 import { createHistory, hasUnsavedContent, record, step } from '../src/history.ts';
 import {
-  appendMindMapTopic, blank, bounds, createMindMap, edges, initialCamera,
+  appendMindMapTopic, blank, bounds, fit, createMindMap, edges, initialCamera, minMapFitZoom,
   findDirectionalMindMapTopic, insertMindMapSibling, layoutMindMap, mindMapChildren, renameMindMapTopic,
 } from '../src/model.ts';
 import { copySelection, clipboardText, readClipboardText, pasteSelection } from '../src/selection-clipboard.ts';
@@ -24,7 +24,7 @@ function example() {
 test('índice por pai conserva irmãos e a geometria mantém subárvores na ordem de leitura', () => {
   const { map, shallow, deep, slab } = example();
   const children = mindMapChildren(map);
-  assert.deepEqual(children.get(map.rootId), [shallow, deep]);
+  assert.deepEqual(children.get(map.rootId), [{ ...shallow, side: 'right' }, { ...deep, side: 'left' }]);
   assert.deepEqual(children.get(shallow.id), [slab]);
   assert.equal(children.get(slab.id), undefined);
   assert.equal(appendMindMapTopic(map, { id: 'solto', parentId: 'ausente', label: 'Solto' }), map);
@@ -33,8 +33,8 @@ test('índice por pai conserva irmãos e a geometria mantém subárvores na orde
   const byId = new Map(layout.nodes.map(node => [node.topic.id, node]));
   assert.equal(layout.nodes.length, 4);
   assert.equal(layout.links.length, 3);
-  assert.equal(byId.get(shallow.id).x, byId.get(deep.id).x);
-  assert.ok(byId.get(shallow.id).y < byId.get(deep.id).y);
+  assert.ok(byId.get(shallow.id).x > 0);
+  assert.ok(byId.get(deep.id).x + byId.get(deep.id).w < 0);
   assert.ok(byId.get(slab.id).x > byId.get(shallow.id).x);
   assert.equal(byId.get(slab.id).y, byId.get(shallow.id).y);
 
@@ -106,6 +106,8 @@ test('a importação rejeita mapas sem raiz única, com órfãos, ciclos ou IDs 
     m => { m.topics[1].parentId = m.topics[3].id; },
     m => { m.topics[1].id = m.topics[0].id; },
     m => { m.topics[1].label = ''; },
+    m => { m.topics[1].side = 'above'; },
+    m => { m.topics[3].side = 'left'; },
     (_m, manifest) => { manifest.version = 1; },
   ]) {
     assert.throws(() => unpack(mutate(change)), /válido/);
@@ -146,10 +148,85 @@ test('criar irmão na raiz começa o primeiro nível e criar acima ou abaixo con
 test('as setas escolhem um tópico na direção visível e preservam o nível da caixa', () => {
   const { map, shallow, deep, slab } = example();
   assert.equal(findDirectionalMindMapTopic(map, map.rootId, 'ArrowRight'), shallow.id);
-  assert.equal(findDirectionalMindMapTopic(map, shallow.id, 'ArrowDown'), deep.id);
+  assert.equal(findDirectionalMindMapTopic(map, shallow.id, 'ArrowDown'), undefined);
   assert.equal(findDirectionalMindMapTopic(map, shallow.id, 'ArrowRight'), slab.id);
   assert.equal(findDirectionalMindMapTopic(map, slab.id, 'ArrowLeft'), shallow.id);
-  assert.equal(findDirectionalMindMapTopic(map, map.rootId, 'ArrowLeft'), undefined);
+  assert.equal(findDirectionalMindMapTopic(map, map.rootId, 'ArrowLeft'), deep.id);
   assert.equal(findDirectionalMindMapTopic(map, 'ausente', 'ArrowDown'), undefined);
   assert.deepEqual(layoutMindMap(map).nodes.map(node => node.level), [1, 2, 3, 2]);
+});
+
+test('o layout bilateral reserva cada subárvore, ancora as ligações e mantém o outro lado estável', () => {
+  let map = createMindMap({ x: 320, y: -90 }, 'Geotecnia');
+  for (let n = 0; n < 12; n++) {
+    const id = 'ramo-' + n;
+    map = appendMindMapTopic(map, { id, parentId: map.rootId, label: 'Investigação do solo e das fundações ' + n });
+    for (let k = 0; k < 3; k++) {
+      const child = id + '-' + k;
+      map = appendMindMapTopic(map, { id: child, parentId: id, label: 'Índice de resistência à penetração' });
+      map = appendMindMapTopic(map, { id: child + '-fim', parentId: child, label: 'Ç'.repeat(72) });
+    }
+  }
+  const layout = layoutMindMap(map);
+  assert.deepEqual(layoutMindMap(structuredClone(map)), layout);
+  assert.equal(layoutMindMap({ ...map, x: -200 }), layout);
+  const root = layout.nodes[0];
+  assert.equal(root.x + root.w / 2, 0);
+  assert.equal(root.y + root.h / 2, 0);
+  const byId = new Map(layout.nodes.map(node => [node.topic.id, node]));
+  for (const [index, node] of layout.nodes.entries()) {
+    for (const other of layout.nodes.slice(index + 1))
+      assert.ok(node.x + node.w < other.x || other.x + other.w < node.x ||
+        node.y + node.h < other.y || other.y + other.h < node.y);
+    if (node.level === 4) assert.equal(node.lines.join(''), node.topic.label);
+  }
+  for (const { id, path } of layout.links) {
+    const node = byId.get(id), parent = byId.get(node.topic.parentId);
+    const right = node.x > parent.x;
+    const coords = path.match(/-?[\d.]+/g).map(Number);
+    assert.deepEqual(coords.slice(0, 2), [right ? parent.x + parent.w : parent.x, parent.y + parent.h / 2]);
+    assert.deepEqual(coords.slice(-2), [right ? node.x : node.x + node.w, node.y + node.h / 2]);
+  }
+  const sample = unpack(fixture).board;
+  const photo = sample.items.find(item => item.kind === 'image');
+  const otherMap = createMindMap({ x: -4000, y: 90 }, 'Outra aula');
+  const otherLayout = layoutMindMap(otherMap);
+  const board = { ...blank(), items: [photo, otherMap, map], assets: sample.assets };
+  let changed = renameMindMapTopic(map, 'ramo-0', 'Um\ndois\ntrês\nquatro');
+  for (const id of ['a', 'b']) changed = appendMindMapTopic(changed, { id, parentId: 'ramo-0', label: id });
+  const revised = layoutMindMap(changed);
+  assert.deepEqual(revised.nodes.filter(n => n.x < 0), layout.nodes.filter(n => n.x < 0));
+  assert.ok(revised.nodes.find(n => n.topic.id === 'ramo-0').h > byId.get('ramo-0').h);
+  const updated = { ...board, items: board.items.map(item => item.id === map.id ? changed : item) };
+  assert.equal(updated.items[0], photo);
+  assert.equal(layoutMindMap(updated.items[1]), otherLayout);
+  const camera = fit([changed], { w: 390, h: 844 }, minMapFitZoom);
+  const restored = unpack(pack(updated, camera));
+  assert.deepEqual(restored.camera, camera);
+  assert.deepEqual(restored.board.items[0], photo);
+  assert.deepEqual(layoutMindMap(restored.board.items[2]), revised);
+});
+
+test('arquivos v2 anteriores recebem lados estáveis sem perder a ordem', () => {
+  const { map } = example();
+  const entries = unzipSync(pack({ ...blank(), items: [map] }, initialCamera));
+  const manifest = JSON.parse(strFromU8(entries['board.json']));
+  manifest.board.items[0].topics.forEach(topic => delete topic.side);
+  entries['board.json'] = strToU8(JSON.stringify(manifest));
+  const restored = unpack(zipSync(entries));
+  assert.deepEqual(restored.board.items[0], map);
+  assert.deepEqual(unpack(pack(restored.board, restored.camera)), restored);
+});
+
+test('um mapa profundo cabe na largura de um celular e reabre com o zoom ajustado', () => {
+  let map = createMindMap({ x: 25, y: 400 }, 'Aula');
+  for (let level = 1; level < 500; level++) {
+    map = appendMindMapTopic(map, { id: 'n' + level, parentId: map.topics.at(-1).id, label: 'Nível ' + level });
+  }
+  const box = bounds(map);
+  const camera = fit([map], { w: 390, h: 844 }, minMapFitZoom);
+  assert.ok(camera.zoom < 0.08 && box.w * camera.zoom < 390 && box.h * camera.zoom < 844);
+  assert.equal(camera.x, box.x + box.w / 2);
+  assert.equal(camera.y, box.y + box.h / 2);
+  assert.deepEqual(unpack(pack({ ...blank(), items: [map] }, camera)).camera, camera);
 });

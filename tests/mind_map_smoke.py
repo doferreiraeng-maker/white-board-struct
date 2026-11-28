@@ -77,7 +77,7 @@ def build_example(page):
         "(nodes) => nodes.map((node) => [node.getAttribute('aria-label'), node.getAttribute('transform')])"
     )
     assert [name for name, _ in names] == ["Fundações", "Rasas e diretas", "Profundas"], names
-    assert topic_on(page, "Rasas e diretas").bounding_box()["y"] < topic_on(page, "Profundas").bounding_box()["y"]
+    assert topic_on(page, "Rasas e diretas").bounding_box()["x"] > topic_on(page, "Profundas").bounding_box()["x"]
 
     original = map_on(page).get_attribute("transform")
     root = topic_on(page, "Fundações").bounding_box()
@@ -277,3 +277,20 @@ def check_mind_map_touch(browser, url):
         name_topic(page, "Aço")
         expect(topic_on(page, "Concreto")).to_have_attribute("aria-level", "2")
         expect(topic_on(page, "Aço")).to_have_attribute("aria-level", "2")
+        button(page, "Ajustar este mapa à tela").tap()
+        topic_on(page, "Materiais").tap()
+        button(page, "Adicionar ramo").tap()
+        name_topic(page, "Classificação e caracterização dos materiais de construção")
+        button(page, "Ajustar este mapa à tela").tap()
+        canvas = page.get_by_test_id("canvas").bounding_box()
+        for node in map_on(page).locator("[data-topic]").all():
+            box = node.bounding_box()
+            assert canvas["x"] + 8 <= box["x"] <= canvas["x"] + canvas["width"] - box["width"] - 8
+            assert canvas["y"] + 8 <= box["y"] <= canvas["y"] + canvas["height"] - box["height"] - 8
+            assert node.evaluate("""node => {
+                const rect = node.querySelector('rect').getBBox();
+                return [...node.querySelectorAll('tspan')].every(line => {
+                    const b = line.getBBox();
+                    return b.x >= 0 && b.y >= 0 && b.x + b.width <= rect.width && b.y + b.height <= rect.height;
+                });
+            }""")
