@@ -913,6 +913,9 @@ export function Editor({
                       <PenLine size={16} />
                       Renomear tópico
                     </button>
+                    <button type="button" onClick={() => canvas.current?.fit(item)}>
+                      Ajustar este mapa à tela
+                    </button>
                   </div>
                 )}
                 {tool === 'select' && item && (

@@ -22,7 +22,7 @@ function sameItem(a: Item, b: Item): boolean {
     return a.x === b.x && a.y === b.y && a.rootId === b.rootId &&
       (a.topics === b.topics || (a.topics.length === b.topics.length && a.topics.every((topic, n) => {
         const other = b.topics[n];
-        return topic.id === other.id && topic.parentId === other.parentId && topic.label === other.label;
+        return topic.id === other.id && topic.parentId === other.parentId && topic.label === other.label && topic.side === other.side;
       })));
   }
   const other: Record<string, unknown> = b;

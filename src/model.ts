@@ -21,7 +21,8 @@ export type Figure = Bounds & {
 };
 export type Picture = Bounds & { id: string; kind: 'image'; asset: string; alt: string };
 export type Edge = { id: string; kind: 'edge'; from: string; to: string; color: string };
-export type MindMapTopic = { id: string; parentId: string | null; label: string };
+type BranchSide = 'left' | 'right';
+export type MindMapTopic = { id: string; parentId: string | null; label: string; side?: BranchSide };
 export type MindMap = Point & {
   id: string;
   kind: 'mind-map';
@@ -41,6 +42,7 @@ export type Board = {
 export type BoardDocument = { board: Board; camera: Camera };
 export const initialCamera: Camera = { x: 0, y: 0, zoom: 1 };
 export const defaultGrid = true;
+export const minMapFitZoom = 0.0001;
 export const colors = [
   ['Grafite', '#26334b'],
   ['Índigo', '#394ad0'],
@@ -69,6 +71,20 @@ export function mindMapChildren({ topics }: Pick<MindMap, 'topics'>): Map<string
   }
   return byParent;
 }
+// Array order is sibling order. Assign missing sides once, including maps from older v2 files.
+export function withBranchSides(map: MindMap): MindMap {
+  let left = 0, right = 0, changed = false;
+  const topics = map.topics.map(topic => {
+    if (topic.parentId !== map.rootId) return topic;
+    const side = topic.side ?? (left < right ? 'left' : 'right');
+    if (side === 'left') left++;
+    else right++;
+    if (topic.side === side) return topic;
+    changed = true;
+    return { ...topic, side };
+  });
+  return changed ? { ...map, topics } : map;
+}
 export function appendMindMapTopic(map: MindMap, topic: MindMapTopic): MindMap {
   if (
     !topic.label.trim() || topic.label.length > MAX_MIND_MAP_LABEL ||
@@ -76,7 +92,7 @@ export function appendMindMapTopic(map: MindMap, topic: MindMapTopic): MindMap {
     !map.topics.some((existing) => existing.id === topic.parentId) ||
     map.topics.some((existing) => existing.id === topic.id)
   ) return map;
-  return { ...map, topics: [...map.topics, topic] };
+  return withBranchSides({ ...map, topics: [...map.topics, topic] });
 }
 export function insertMindMapSibling(
   map: MindMap, referenceId: string, topic: Pick<MindMapTopic, 'id' | 'label'>, placement: 'above' | 'below',
@@ -84,11 +100,14 @@ export function insertMindMapSibling(
   const index = map.topics.findIndex((existing) => existing.id === referenceId);
   if (index < 0) return map;
   const reference = map.topics[index];
-  const next = { ...topic, parentId: reference.parentId ?? map.rootId };
+  const next = { ...topic, parentId: reference.parentId ?? map.rootId,
+    ...(reference.side && { side: reference.side }) };
   const inserted = appendMindMapTopic(map, next);
   if (inserted === map || reference.parentId === null) return inserted;
   const at = placement === 'above' ? index : index + 1;
-  return { ...map, topics: [...map.topics.slice(0, at), next, ...map.topics.slice(at)] };
+  const topics = inserted.topics.slice(0, -1);
+  topics.splice(at, 0, inserted.topics.at(-1)!);
+  return { ...map, topics };
 }
 export function renameMindMapTopic(map: MindMap, id: string, label: string): MindMap {
   const topic = map.topics.find((topic) => topic.id === id);
@@ -96,53 +115,80 @@ export function renameMindMapTopic(map: MindMap, id: string, label: string): Min
   return { ...map, topics: map.topics.map((topic) => topic.id === id ? { ...topic, label } : topic) };
 }
 
-const topicSize = { w: 192, h: 66 };
-const columnSpacing = topicSize.w + 70;
-const rowSpacing = topicSize.h + 23;
-export type MindMapNode = Bounds & { topic: MindMapTopic; level: number };
-export function layoutMindMap(map: MindMap) {
-  const children = mindMapChildren(map);
-  const root = map.topics.find((topic) => topic.id === map.rootId)!;
-  const ordered: { topic: MindMapTopic; depth: number }[] = [];
-  const stack = [{ topic: root, depth: 0 }];
-  const centers = new Map<string, number>();
-  let leaves = 0, maxDepth = 0;
-  while (stack.length) {
-    const entry = stack.pop()!;
-    ordered.push(entry);
-    maxDepth = Math.max(maxDepth, entry.depth);
-    const branches = children.get(entry.topic.id);
-    if (!branches) centers.set(entry.topic.id, leaves++ * rowSpacing);
-    else for (let n = branches.length - 1; n >= 0; n--)
-      stack.push({ topic: branches[n], depth: entry.depth + 1 });
-  }
-  // Assign each parent the midpoint of its first and last child after placing the leaves.
-  for (let n = ordered.length - 1; n >= 0; n--) {
-    const { topic } = ordered[n];
-    const branches = children.get(topic.id);
-    if (branches) centers.set(topic.id, (centers.get(branches[0].id)! + centers.get(branches.at(-1)!.id)!) / 2);
-  }
-  const rootY = centers.get(root.id)!;
-  const nodes: MindMapNode[] = ordered.map(({ topic, depth }) => ({
-    topic,
-    level: depth + 1,
-    x: depth * columnSpacing - topicSize.w / 2,
-    y: centers.get(topic.id)! - rootY - topicSize.h / 2,
-    ...topicSize,
-  }));
-  const byId = new Map(nodes.map((node) => [node.topic.id, node]));
-  const links = nodes.flatMap((node) => {
-    if (node.topic.parentId === null) return [];
-    const parent = byId.get(node.topic.parentId)!;
-    const x = parent.x + parent.w, y = parent.y + parent.h / 2;
-    const mid = (x + node.x) / 2, endY = node.y + node.h / 2;
-    return [{ id: node.topic.id, path: `M${x} ${y}C${mid} ${y} ${mid} ${endY} ${node.x} ${endY}` }];
+export const topicFontSize = 16;
+export const topicLineHeight = 20;
+const branchGap = 56, siblingGap = 24, maxLabelWidth = 208;
+
+function measureTopic(label: string) {
+  const widthOf = (text: string) => textWidth(text, topicFontSize, 600);
+  const lines = labelLines(label, maxLabelWidth, topicFontSize, 600).flatMap(line => {
+    if (widthOf(line) <= maxLabelWidth) return [line];
+    const parts: string[] = [];
+    let part = '';
+    for (const character of line) {
+      if (part && widthOf(part + character) > maxLabelWidth) {
+        parts.push(part);
+        part = '';
+      }
+      part += character;
+    }
+    return [...parts, part];
   });
-  const box = {
-    x: -topicSize.w / 2, y: -rootY - topicSize.h / 2,
-    w: maxDepth * columnSpacing + topicSize.w, h: (leaves - 1) * rowSpacing + topicSize.h,
-  };
-  return { nodes, links, box };
+  return { lines, w: Math.max(80, 24 + Math.ceil(Math.max(...lines.map(widthOf)))),
+    h: Math.max(44, 20 + topicLineHeight * lines.length) };
+}
+export type MindMapNode = Bounds & { topic: MindMapTopic; level: number; lines: string[] };
+type MapLayout = { nodes: MindMapNode[]; links: { id: string; path: string }[]; box: Bounds };
+const mapLayouts = new WeakMap<MindMapTopic[], { rootId: string; layout: MapLayout }>();
+
+export function layoutMindMap(map: MindMap): MapLayout {
+  const cached = mapLayouts.get(map.topics);
+  if (cached?.rootId === map.rootId) return cached.layout;
+  const children = mindMapChildren(withBranchSides(map));
+  const root = map.topics.find(topic => topic.id === map.rootId)!;
+  const sizes = new Map(map.topics.map(topic => [topic.id, measureTopic(topic.label)]));
+  const heights = new Map<string, number>();
+  function forestHeight(branches: MindMapTopic[]): number {
+    return branches.reduce((sum, child) => sum + heights.get(child.id)!, 0) +
+      Math.max(0, branches.length - 1) * siblingGap;
+  }
+  function measureSubtree(topic: MindMapTopic) {
+    const branches = children.get(topic.id) ?? [];
+    branches.forEach(measureSubtree);
+    heights.set(topic.id, Math.max(sizes.get(topic.id)!.h, forestHeight(branches)));
+  }
+  measureSubtree(root);
+  const rootSize = sizes.get(root.id)!;
+  const rootNode = { topic: root, level: 1, ...rootSize, x: -rootSize.w / 2, y: -rootSize.h / 2 };
+  const nodes: MindMapNode[] = [rootNode];
+  const links: MapLayout['links'] = [];
+  function place(branches: MindMapTopic[], parent: MindMapNode, side: BranchSide) {
+    const py = parent.y + parent.h / 2;
+    let top = py - forestHeight(branches) / 2;
+    const right = side === 'right';
+    const start = right ? parent.x + parent.w : parent.x;
+    const end = start + (right ? branchGap : -branchGap);
+    for (const topic of branches) {
+      const size = sizes.get(topic.id)!, height = heights.get(topic.id)!;
+      const cy = top + height / 2, mid = (start + end) / 2;
+      const node = { topic, ...size, level: parent.level + 1,
+        x: right ? end : end - size.w, y: cy - size.h / 2 };
+      nodes.push(node);
+      links.push({ id: topic.id, path: `M${start} ${py}C${mid} ${py} ${mid} ${cy} ${end} ${cy}` });
+      place(children.get(topic.id) ?? [], node, side);
+      top += height + siblingGap;
+    }
+  }
+  const branches = children.get(root.id) ?? [];
+  for (const side of ['right', 'left'] as const) {
+    place(branches.filter(topic => topic.side === side), rootNode, side);
+  }
+  const x = Math.min(...nodes.map(n => n.x)), y = Math.min(...nodes.map(n => n.y));
+  const box = { x, y, w: Math.max(...nodes.map(n => n.x + n.w)) - x,
+    h: Math.max(...nodes.map(n => n.y + n.h)) - y };
+  const layout = { nodes, links, box };
+  mapLayouts.set(map.topics, { rootId: map.rootId, layout });
+  return layout;
 }
 
 const mindMapDirections = {
@@ -191,7 +237,7 @@ export function zoomAt(
   screen: Point,
   view: { w: number; h: number },
 ): Camera {
-  const zoom = Math.max(0.08, Math.min(12, camera.zoom * scale));
+  const zoom = Math.max(Math.min(0.08, camera.zoom), Math.min(12, camera.zoom * scale));
   const at = world(screen, camera, view);
   return { zoom, x: at.x - (screen.x - view.w / 2) / zoom, y: at.y - (screen.y - view.h / 2) / zoom };
 }
@@ -247,11 +293,11 @@ export function edges(board: Pick<Board, 'items'>): Map<string, [Point, Point]> 
   return lines;
 }
 let measure: CanvasRenderingContext2D | null | undefined;
-export function textWidth(value: string, size: number) {
+export function textWidth(value: string, size: number, weight = 500) {
   if (measure === undefined)
     measure = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
   if (!measure) return value.length * size * 0.6;
-  measure.font = `500 ${size}px Barlow, sans-serif`;
+  measure.font = `${weight} ${size}px Barlow, sans-serif`;
   return measure.measureText(value).width;
 }
 export function bounds(item: Item, lines?: Map<string, [Point, Point]>): Bounds | undefined {
@@ -311,25 +357,25 @@ export function contentBounds(items: Item[]): Bounds | undefined {
   }
   return Number.isFinite(left) ? { x: left, y: top, w: right - left, h: bottom - top } : undefined;
 }
-export function fit(items: Item[], view: { w: number; h: number }): Camera {
+export function fit(items: Item[], view: { w: number; h: number }, minZoom = 0.08): Camera {
   const b = contentBounds(items);
   return b
     ? {
         ...center(b),
         zoom: Math.max(
-          0.08,
+          minZoom,
           Math.min(1.5, (view.w * 0.78) / Math.max(1, b.w), (view.h * 0.72) / Math.max(1, b.h)),
         ),
       }
     : { ...initialCamera };
 }
-export function labelLines(text: string, width: number, size: number): string[] {
+export function labelLines(text: string, width: number, size: number, weight = 500): string[] {
   const lines: string[] = [];
   for (const line of text.split('\n')) {
     let current = '';
     for (const word of line.split(/\s+/)) {
       const next = current ? current + ' ' + word : word;
-      if (current && textWidth(next, size) > width) {
+      if (current && textWidth(next, size, weight) > width) {
         lines.push(current);
         current = word;
       } else current = next;
