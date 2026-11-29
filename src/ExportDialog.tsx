@@ -11,6 +11,7 @@ const dimensions = (frame: PngFrame) =>
   `${frame.width.toLocaleString('pt-BR')} × ${frame.height.toLocaleString('pt-BR')} px`;
 type Background = 'board' | 'transparent';
 type Scene = ReturnType<typeof rasterScene>;
+const sceneValue = (id: string) => 'scene:' + id;
 
 export function ExportDialog({ board, selected, onExportBoard, onExported, onClose }: {
   board: Board;
@@ -20,9 +21,9 @@ export function ExportDialog({ board, selected, onExportBoard, onExported, onClo
   onClose(): void;
 }) {
   const [format, setFormat] = useState<'wbs' | 'png'>('wbs');
-  const [scope, setScope] = useState<'board' | 'selection'>('board');
+  const [scope, setScope] = useState('board');
   const [scale, setScale] = useState<1 | 2>(1);
-  const [margin, setMargin] = useState(16);
+  const [margins, setMargins] = useState({ content: 16, scene: 0 });
   const [background, setBackground] = useState<Background>('board');
   const [reduced, setReduced] = useState(false);
   const [fonts, setFonts] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -30,6 +31,10 @@ export function ExportDialog({ board, selected, onExportBoard, onExported, onClo
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
   const cache = useRef<{ scene: Scene; frame: PngFrame; background: Background; image: Promise<Blob> } | null>(null);
+  const sceneIndex = board.scenes?.findIndex(saved => scope === sceneValue(saved.id)) ?? -1;
+  const namedScene = board.scenes?.[sceneIndex];
+  const marginKind = namedScene ? 'scene' : 'content';
+  const margin = margins[marginKind];
 
   useEffect(() => {
     if (format !== 'png' || fonts !== 'loading') return;
@@ -45,11 +50,12 @@ export function ExportDialog({ board, selected, onExportBoard, onExported, onClo
   const prepared = useMemo(() => {
     if (format !== 'png' || fonts !== 'ready') return {};
     try {
-      return { scene: rasterScene(board, scope === 'selection' ? new Set(selected) : undefined) };
+      return { scene: rasterScene(board, namedScene ? { clip: namedScene.rect }
+        : scope === 'selection' ? { selection: new Set(selected) } : undefined) };
     } catch (error) {
       return { error: errorMessage(error) };
     }
-  }, [board, selected, format, fonts, scope]);
+  }, [board, selected, format, fonts, scope, namedScene]);
   const scene = prepared.scene;
   const box = scene?.box;
   const plan = useMemo(() => box && planPng(box, scale, margin), [box, scale, margin]);
@@ -99,7 +105,9 @@ export function ExportDialog({ board, selected, onExportBoard, onExported, onClo
           setMessage(fallback);
         }
       } else {
-        const name = fileStem(board.title) + (scope === 'selection' ? ' - seleção.png' : '.png');
+        const stem = namedScene ? fileStem(`${sceneIndex + 1} - ${namedScene.title} - ${board.title}`)
+          : fileStem(board.title) + (scope === 'selection' ? ' - seleção' : '');
+        const name = stem + '.png';
         if (await exportPng(name, await png(scene, frame))) onExported();
       }
     } catch (error) {
@@ -121,10 +129,14 @@ export function ExportDialog({ board, selected, onExportBoard, onExported, onClo
       {format === 'png' && <>
         <div className="export-options">
           <label>Alcance<select disabled={busy} value={scope} onChange={e => {
-            setScope(e.target.value === 'selection' ? 'selection' : 'board'); clear();
+            setScope(e.currentTarget.value); clear();
           }}>
             <option value="board">Quadro inteiro</option>
             <option value="selection" disabled={!selected.length}>Seleção atual</option>
+            {!!board.scenes?.length && <optgroup label="Cenas salvas">
+              {board.scenes.map((saved, index) =>
+                <option key={saved.id} value={sceneValue(saved.id)}>{index + 1}. {saved.title}</option>)}
+            </optgroup>}
           </select></label>
           <label>Escala<select disabled={busy} value={scale} onChange={e => {
             setScale(e.target.value === '2' ? 2 : 1); clear();
@@ -132,7 +144,8 @@ export function ExportDialog({ board, selected, onExportBoard, onExported, onClo
             <option value="1">1×</option><option value="2">2×</option>
           </select></label>
           <label>Margem<select disabled={busy} value={margin} onChange={e => {
-            setMargin(Number(e.target.value)); clear();
+            const value = Number(e.currentTarget.value);
+            setMargins(previous => ({ ...previous, [marginKind]: value })); clear();
           }}>
             <option value="0">Sem margem</option>
             {[16, 32, 64].map(n => <option key={n} value={n}>{n} px a 1×</option>)}

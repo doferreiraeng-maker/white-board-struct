@@ -345,9 +345,13 @@ function paintedBounds(item: Item, lines: ReturnType<typeof edges>, measure: Can
   return { x: left, y: top, w: right - left, h: bottom - top };
 }
 
-export function rasterScene(board: Board, selection?: ReadonlySet<string>) {
+type RasterScope = { selection: ReadonlySet<string> } | { clip: Bounds };
+export function rasterScene(board: Board, scope?: RasterScope) {
+  const selection = scope && 'selection' in scope ? scope.selection : undefined;
+  const clip = scope && 'clip' in scope ? scope.clip : undefined;
   const items = selection ? board.items.filter(i => selection.has(i.id) ||
     (i.kind === 'edge' && selection.has(i.from) && selection.has(i.to))) : board.items;
+  const visible: Item[] = clip ? [] : items;
   const lines = edges(board);
   const measure = document.createElement('canvas').getContext('2d');
   if (!measure) throw new Error('Não foi possível preparar a imagem.');
@@ -355,13 +359,18 @@ export function rasterScene(board: Board, selection?: ReadonlySet<string>) {
   for (const item of items) {
     const b = paintedBounds(item, lines, measure);
     if (!b) continue;
+    if (clip) {
+      if (b.x <= clip.x + clip.w && clip.x <= b.x + b.w &&
+          b.y <= clip.y + clip.h && clip.y <= b.y + b.h) visible.push(item);
+      continue;
+    }
     left = Math.min(left, b.x);
     top = Math.min(top, b.y);
     right = Math.max(right, b.x + b.w);
     bottom = Math.max(bottom, b.y + b.h);
   }
-  const box = Number.isFinite(left) ? { x: left, y: top, w: right - left, h: bottom - top } : undefined;
-  return { items, lines, box, assets: board.assets, grid: board.grid };
+  const box = clip ?? (Number.isFinite(left) ? { x: left, y: top, w: right - left, h: bottom - top } : undefined);
+  return { items: visible, lines, box, clip, assets: board.assets, grid: board.grid };
 }
 
 type RasterScene = ReturnType<typeof rasterScene>;
@@ -473,6 +482,13 @@ export async function renderPng(scene: RasterScene, frame: PngFrame, background:
   try {
     if (background === 'board') paintPaper(ctx, frame, scene.grid);
     ctx.setTransform(frame.scale, 0, 0, frame.scale, -frame.x * frame.scale, -frame.y * frame.scale);
+    if (scene.clip) {
+      // Padding is background only, even for strokes and images that cross a scene edge.
+      const { x, y, w, h } = scene.clip;
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+    }
     await paintScene(ctx, scene);
     return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => {
       if (blob) resolve(blob);

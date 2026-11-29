@@ -23,7 +23,9 @@ Na lista, use os controles de subir, descer, renomear e excluir. Com o foco no n
 
 ### Exportar ou copiar uma imagem
 
-Abra **Exportar → Imagem PNG (.png)**. Escolha o quadro inteiro ou a seleção atual, a escala de 1× ou 2×, a margem e o fundo. **Transparente** também remove os pontos da grade. As dimensões aparecem antes de salvar. Se o quadro for muito grande para a escala pedida, o diálogo oferece uma escala reduzida.
+Abra **Exportar → Imagem PNG (.png)**. Em **Alcance**, escolha o quadro inteiro, a seleção atual ou uma das cenas salvas. Uma cena usa o retângulo que você registrou, independentemente do zoom e da posição atuais do quadro. Ela começa sem margem. Se você acrescentar margem, ela só recebe o fundo escolhido, sem trazer elementos de fora da cena.
+
+Escolha escala de 1× ou 2× e o fundo. **Transparente** também remove os pontos da grade. As dimensões aparecem antes de salvar. Se a região for muito grande para a escala pedida, o diálogo oferece uma escala reduzida.
 
 **Copiar como imagem** usa as mesmas opções de **Salvar PNG**, para colar a resolução em slides ou mensagens. Se a área de transferência não aceitar imagens, salve o arquivo pelo mesmo diálogo. **Ctrl+C** no quadro continua copiando objetos editáveis.
 
