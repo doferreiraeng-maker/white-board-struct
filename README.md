@@ -1,6 +1,8 @@
 # WhiteboardStruct
 
-Quadro branco infinito do OpenStruct para aulas, reuniões e apresentações. A versão 0.1.0 usa React, TypeScript, Vite e Tauri 2. O editor e os arquivos funcionam localmente.
+Quadro branco infinito do OpenStruct para aulas, reuniões e apresentações. O editor e os arquivos funcionam localmente. O aplicativo usa React, TypeScript, Vite e Tauri 2.
+
+Instale ou atualize pelo **Struct Launcher**. A distribuição oficial oferece instalador NSIS por usuário para Windows x86_64 e AppImage para Linux x86_64. [Opções de instalação](https://www.openstruct.com.br/apps/whiteboardstruct#instalar) · [Notas da versão 0.2.0](.github/release-notes/v0.2.0.md)
 
 ## Usar o quadro
 
