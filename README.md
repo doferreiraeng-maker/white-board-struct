@@ -98,6 +98,10 @@ Se o aplicativo fechar inesperadamente, abra a mesma biblioteca. Em **Rascunhos 
 
 Para reutilizar conteúdo em outra aula, copie a seleção, abra a aula de destino e posicione o cursor sobre o quadro antes de colar. As imagens acompanham a cópia e ficam incorporadas ao arquivo da aula de destino. Ao copiar os membros de um grupo, eles são colados juntos em um novo grupo, independente do original. Uma seta só acompanha a cópia se suas duas formas forem copiadas, mesmo que você não selecione a seta separadamente. **Ctrl+D** duplica a seleção no mesmo quadro, e **Ctrl+Z** remove essa duplicata em uma única ação. Se o sistema bloquear o recorte, os originais permanecem no quadro. Use **Ctrl+Alt+V** para colar a cópia local em outra aula aberta na mesma janela.
 
+### Ordem de sobreposição
+
+Com o objeto ou grupo selecionado, abra **Sobreposição**. **Avançar** e **Recuar** deslocam a seleção um nível; **Trazer à frente** e **Enviar ao fundo** levam a seleção a um extremo, preservando a ordem entre os itens selecionados. Se um deles estiver bloqueado, desbloqueie-o antes de reordenar. As setas vinculadas ficam atrás dos objetos, mantêm suas pontas ligadas e podem ser selecionadas na parte visível. O quadro, as miniaturas e os arquivos salvos preservam a ordem. Use **Ctrl+Z** para desfazer uma alteração.
+
 ## Arquivo portátil
 
 Cada imagem pode ocupar até 24 MiB, com até 96 MiB de imagens por quadro.
