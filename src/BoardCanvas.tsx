@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } fro
 import type { Ref, PointerEvent as ReactPointerEvent } from 'react';
 import { Lock } from 'lucide-react';
 import { minMapFitZoom, bounds, edges, fit, removeItems, uid, world, zoomAt } from './model';
+import { captureView, frameScene } from './board-scenes';
 import type { Board, Bounds, Camera, Caption, Figure, Ink, Item, MindMap, Picture, Point, ShapeKind, Tool } from './model';
 import { moveItems, protectedIds, unlockedIds, withGroups } from './groups';
 import { checkImageCapacity } from './archive';
@@ -27,6 +28,8 @@ export type CanvasActions = {
   snapshot(): Board;
   branchAction(action: 'copy' | 'paste' | 'duplicate'): void;
   fit(map?: MindMap): void;
+  captureView(): Bounds | undefined;
+  frameScene(rect: Bounds): void;
   zoom(factor: number): void;
   images(files: File[]): Promise<void>;
   edit(): void;
@@ -357,6 +360,13 @@ export function BoardCanvas(p: Props) {
     hasPending: () => gestureChanged(gesture.current) || textChanged(editRef.current),
     snapshot: () => withText(withGesture(p.current(), gesture.current), editRef.current),
     fit: (map) => setCamera(map ? fit([map], view, minMapFitZoom) : fit(p.current().items, view)),
+    captureView: () => captureView(camera.current, view),
+    frameScene: rect => {
+      const framed = frameScene(rect, view);
+      if (!framed) return;
+      setCamera(framed);
+      area.current?.focus({ preventScroll: true });
+    },
     zoom: (factor) => setCamera(zoomAt(camera.current, factor, { x: view.w / 2, y: view.h / 2 }, view)),
     images: (files) => insertImages(files),
     focusTopic, branchAction,
@@ -399,7 +409,7 @@ export function BoardCanvas(p: Props) {
   useEffect(() => {
     const editable = (target: EventTarget | null) =>
       target instanceof Element &&
-      !!target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),dialog,[role=dialog]');
+      !!target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),dialog,[role=dialog],[data-scenes-panel]');
     const down = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if (!editable(e.target) && !clipboardBlocked() && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey &&

@@ -891,6 +891,98 @@ kbd {
   width: 16px;
   height: 16px;
 }
+.view-dock .scene-toggle {
+  min-height: 30px;
+  padding: 0 6px;
+  gap: 5px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.view-dock .scene-toggle[aria-expanded="true"] {
+  color: var(--primary-dark);
+  background: var(--primary-soft);
+}
+.board-scenes {
+  position: absolute;
+  z-index: 7;
+  right: 17px;
+  bottom: 62px;
+  width: min(350px, calc(100% - 70px));
+  max-height: calc(100% - 74px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px 10px 12px;
+  border: 1px solid #dce0e7;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 5px 20px #1e294525;
+}
+.board-scenes > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 4px;
+}
+.board-scenes h2 { font-size: 18px; }
+.board-scenes > p {
+  padding: 3px 4px 9px;
+  color: var(--sub);
+  font-size: 14px;
+}
+.board-scenes .scene-capture {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 6px;
+}
+.board-scenes .scene-empty { padding-top: 10px; padding-bottom: 0; }
+.board-scene-list {
+  list-style: none;
+  padding: 0;
+  margin: 9px 0 0;
+}
+.board-scene-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+  padding-block: 4px;
+}
+.scene-locate {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px;
+  text-align: left;
+  font-weight: 600;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+}
+.scene-locate:hover { background: #f1f2f8; }
+.scene-number {
+  flex-shrink: 0;
+  min-width: 22px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  text-align: center;
+  color: var(--primary-dark);
+  background: var(--primary-soft);
+  font-size: 12px;
+}
+.scene-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-actions { display: flex; }
+.scene-actions .icon-button { width: 32px; }
+.scene-actions .icon-button svg { width: 16px; height: 16px; }
 .zoom-value {
   background: transparent;
   border: none;
@@ -1149,6 +1241,7 @@ dialog .conflict-error { margin-top: 10px; color: #9d2724; }
     right: 8px;
     bottom: 9px;
   }
+  .board-scenes { right: 8px; bottom: 56px; }
   .canvas-note {
     left: 9px;
     bottom: 16px;
@@ -1190,6 +1283,7 @@ dialog .conflict-error { margin-top: 10px; color: #9d2724; }
   .header-actions .primary span {
     display: none;
   }
+  .scene-toggle span { display: none; }
   .property-bar {
     gap: 5px;
     padding: 5px;

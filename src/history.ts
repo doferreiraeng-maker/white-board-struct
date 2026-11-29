@@ -33,10 +33,20 @@ function sameItem(a: Item, b: Item): boolean {
     fields.every(([key, value]) => Object.hasOwn(other, key) && other[key] === value);
 }
 
+function sameScenes(a: NonNullable<Board['scenes']>, b: NonNullable<Board['scenes']>): boolean {
+  return a.length === b.length && a.every((scene, n) => {
+    const other = b[n];
+    return scene === other || (scene.id === other.id && scene.title === other.title &&
+      scene.rect.x === other.rect.x && scene.rect.y === other.rect.y &&
+      scene.rect.w === other.rect.w && scene.rect.h === other.rect.h);
+  });
+}
+
 function sameContent(a: Board, b: Board): boolean {
   if (a === b) return true;
   if (a.id !== b.id || a.title !== b.title || a.created !== b.created || a.grid !== b.grid)
     return false;
+  if (a.scenes !== b.scenes && !sameScenes(a.scenes ?? [], b.scenes ?? [])) return false;
   if (a.items.length !== b.items.length) return false;
   if (a.items !== b.items && !a.items.every((item, n) => sameItem(item, b.items[n])))
     return false;

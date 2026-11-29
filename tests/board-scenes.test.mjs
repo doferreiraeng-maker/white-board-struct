@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { pack, unpack } from '../src/archive.ts';
+import {
+  addBoardScene, captureView, frameScene, moveBoardScene, removeBoardScene, renameBoardScene,
+} from '../src/board-scenes.ts';
+import { createHistory, hasUnsavedContent, record, step } from '../src/history.ts';
+import { blank, createMindMap, initialCamera, lesson, world } from '../src/model.ts';
+
+const rect = { x: -650, y: -75, w: 600, h: 400 };
+const camera = { x: -350, y: 125, zoom: 2 };
+const landscape = { w: 1200, h: 800 };
+const manifest = bytes => JSON.parse(strFromU8(unzipSync(bytes)['board.json']));
+
+test('captura a vista em coordenadas do quadro e reenquadra sem cortar em proporções diferentes', () => {
+  assert.deepEqual(captureView(camera, landscape), rect);
+  assert.deepEqual(frameScene(rect, landscape), camera);
+  for (const view of [{ w: 390, h: 810 }, { w: 1500, h: 380 }]) {
+    const fitted = frameScene(rect, view);
+    const topLeft = world({ x: 0, y: 0 }, fitted, view);
+    const bottomRight = world({ x: view.w, y: view.h }, fitted, view);
+    assert.ok(topLeft.x <= rect.x && topLeft.y <= rect.y);
+    assert.ok(bottomRight.x >= rect.x + rect.w && bottomRight.y >= rect.y + rect.h);
+    assert.equal(fitted.x, camera.x);
+    assert.equal(fitted.y, camera.y);
+  }
+  assert.equal(captureView(camera, { w: 0, h: landscape.h }), undefined);
+  assert.equal(captureView({ ...camera, zoom: 0 }, landscape), undefined);
+  assert.equal(frameScene(rect, { w: landscape.w, h: -1 }), undefined);
+});
+
+test('cenas sobrepostas são independentes dos objetos e cada edição pode ser desfeita', () => {
+  const board = lesson();
+  const one = addBoardScene(board, ' Enunciado ', rect);
+  const two = addBoardScene(one, 'Resolução', { ...rect, x: rect.x + 60 });
+  const [first, second] = two.scenes;
+  assert.equal(first.title, 'Enunciado');
+  assert.notEqual(first.id, second.id);
+  assert.equal(moveBoardScene(two, first.id, -1), two);
+  assert.equal(renameBoardScene(two, first.id, ' '), two);
+  assert.equal(addBoardScene(two, 'Inválida', { ...rect, w: 0 }), two);
+  assert.equal(removeBoardScene(two, 'ausente'), two);
+
+  let history = createHistory(two);
+  const moved = moveBoardScene(two, second.id, -1);
+  const renamed = renameBoardScene(moved, first.id, 'Hipótese');
+  const removed = removeBoardScene(renamed, second.id);
+  for (const changed of [moved, renamed, removed]) {
+    assert.equal(changed.items, board.items);
+    assert.equal(changed.assets, board.assets);
+    history = record(history, changed);
+    assert.ok(hasUnsavedContent(history));
+  }
+  assert.deepEqual(moved.scenes.map(s => s.id), [second.id, first.id]);
+  assert.equal(renamed.scenes[1].rect, first.rect);
+  assert.deepEqual(removed.scenes.map(s => s.title), ['Hipótese']);
+  for (const expected of [renamed, moved, two]) {
+    history = step(history, 'undo');
+    assert.equal(history.present, expected);
+  }
+  assert.ok(!hasUnsavedContent(history));
+  assert.equal(step(history, 'redo').present, moved);
+  assert.equal(record(history, { ...two, scenes: structuredClone(two.scenes) }), history);
+});
+
+test('o .wbs v3 preserva a ordem, os retângulos e o conteúdo; v1 e v2 abrem sem cenas', () => {
+  const plain = lesson();
+  const withMap = { ...plain, items: [...plain.items, createMindMap({ x: -2000, y: 500 }, 'Pilares')] };
+  const legacy = pack(plain, initialCamera);
+  const mapArchive = pack(withMap, initialCamera);
+  assert.equal(manifest(legacy).version, 1);
+  assert.equal(manifest(mapArchive).version, 2);
+  assert.equal(unpack(legacy).board.scenes, undefined);
+  assert.equal(unpack(mapArchive).board.scenes, undefined);
+
+  let board = addBoardScene(withMap, 'Enunciado', rect);
+  board = addBoardScene(board, 'Resolução', { ...rect, x: 900 });
+  board = addBoardScene(board, 'Revisão', { ...rect, x: -1500, y: -1950 });
+  board = moveBoardScene(board, board.scenes[2].id, -1);
+  const portable = pack(board, camera);
+  assert.equal(manifest(portable).version, 3);
+  assert.deepEqual(unpack(portable), { board, camera });
+  for (const { id } of board.scenes) board = removeBoardScene(board, id);
+  assert.deepEqual(unpack(pack(board, camera)), { board: withMap, camera });
+  assert.equal(manifest(pack(board, camera)).version, 2);
+});
+
+test('o leitor v3 rejeita títulos vazios, coordenadas inválidas e IDs repetidos', () => {
+  const board = addBoardScene(blank(), 'Enunciado', rect);
+  const bytes = pack(board, initialCamera);
+  const changeFile = change => {
+    const entries = unzipSync(bytes);
+    const raw = JSON.parse(strFromU8(entries['board.json']));
+    change(raw);
+    entries['board.json'] = strToU8(JSON.stringify(raw));
+    return zipSync(entries);
+  };
+  for (const change of [
+    m => { delete m.board.scenes; },
+    m => { m.version = 2; },
+    m => { m.board.scenes.push(m.board.scenes[0]); },
+    m => { m.board.scenes[0].id = '__proto__'; },
+    m => { m.board.scenes[0].title = '   '; },
+    m => { m.board.scenes[0].rect.w = 0; },
+    m => { m.board.scenes[0].rect.x = 1e13; },
+    m => { m.board.scenes[0].rect.h = '300'; },
+  ]) assert.throws(() => unpack(changeFile(change)), /válido/);
+});
