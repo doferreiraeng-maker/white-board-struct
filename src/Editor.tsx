@@ -34,17 +34,22 @@ import {
   Ungroup,
   Lock,
   LockOpen,
+  ListTree,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { DesktopOpen } from './DesktopOpen';
-import { commandTarget, descendants, moveBranch } from './map-branches';
-import type { BranchCommand, Placement } from './map-branches';
+import { branchCommandKeys, commandTarget, descendants, moveBranch } from './map-branches';
+import type { BranchCommand, Placement, TopicCommand } from './map-branches';
 import { findMapTopics, mapLevels, projectMap, setMapDepth, visibleAncestor } from './map-visibility';
 import { BranchPlacementDialog } from './BranchPlacementDialog';
 import { placementNames } from './map-placement';
 import type { PlacementAction } from './map-placement';
 import { MapLayoutDialog } from './MapLayoutDialog';
 import { BoardCanvas } from './BoardCanvas';
+import { OutlinePasteDialog } from './OutlinePasteDialog';
+import { TopicOutline, focusOutlineTopic } from './TopicOutline';
+import { insertOutline } from './map-outline';
+import type { OutlineRow } from './map-outline';
 import type { Brush, CanvasActions } from './BoardCanvas';
 import {
   appendMindMapTopic, colors, createMindMap, findDirectionalMindMapTopic, insertMindMapSibling,
@@ -67,10 +72,12 @@ import { IconButton, Mark, Modal, OpenFileButton, errorMessage } from './ui';
 
 type Destination = 'library' | 'close' | OpenBoard;
 type FileOperation = 'read' | 'write' | 'leave' | null;
-type TopicCommand = 'append' | 'above' | 'below' | 'rename';
 type TopicPrompt =
   | { kind: 'create'; at: Point }
   | { kind: TopicCommand; mapId: string; topicId: string; label: string };
+type OutlinePaste = { text: string } & (
+  { mapId: string; topicId: string } | { at: Point }
+);
 const topicTitles = {
   create: 'Criar mapa mental',
   append: 'Adicionar ramo',
@@ -201,6 +208,9 @@ export function Editor({
   const results = useMemo(() => findMapTopics(maps, query), [maps, query]);
   const [placement, setPlacement] = useState<PlacementAction>();
   const [layoutOpen, setLayoutOpen] = useState(false);
+  const [outlineId, setOutlineId] = useState<string>();
+  const [outlinePaste, setOutlinePaste] = useState<OutlinePaste>();
+  const outlineTree = useRef<HTMLDivElement>(null);
   const [topicPrompt, setTopicPrompt] = useState<TopicPrompt | null>(null);
   const [exit, setExit] = useState<Destination | null>(null),
     [busy, setBusy] = useState<FileOperation>(null),
@@ -216,10 +226,10 @@ export function Editor({
   const requestedTopicFocus = useRef<{ mapId: string; topicId: string } | null>(null);
   useEffect(() => {
     const focus = requestedTopicFocus.current;
-    if (topicPrompt || !focus) return;
+    if (topicPrompt || outlinePaste || !focus) return;
     requestedTopicFocus.current = null;
     canvas.current?.focusTopic(focus.mapId, focus.topicId);
-  }, [board, topicPrompt]);
+  }, [board, topicPrompt, outlineId, outlinePaste]);
   const [canvasPending, setCanvasPending] = useState(false);
   const [draftStatus, setDraftStatus] = useState<DraftStatus>(
     initial.recovery ? { kind: 'saved', time: initial.recovery.updatedAt } : { kind: 'idle' },
@@ -273,6 +283,10 @@ export function Editor({
   const topic = item?.kind === 'mind-map'
     ? item.topics.find((topic) => topic.id === selectedTopic) ?? item.topics.find((topic) => topic.id === item.rootId)
     : undefined;
+  const outlineMap = !present && item?.kind === 'mind-map' && item.id === outlineId ? item : undefined;
+  const shownOutline = outlineMap && (projected?.id === outlineId ? projected : outlineMap);
+  const outlineTopicId = shownOutline && visibleAncestor(shownOutline, topic?.id ?? shownOutline.rootId);
+  const pasteMap = outlinePaste && 'mapId' in outlinePaste ? maps.find(map => map.id === outlinePaste.mapId) : undefined;
   const blockedTargets = useMemo(() => item?.kind === 'mind-map' && topic ? descendants(item, topic.id) : new Set<string>(), [item, topic]);
   const pending = canvasPending || editedTitle(title, board.title) !== board.title;
   const dirty = useMemo(() => hasUnsavedContent(timeline), [timeline]) || pending;
@@ -316,14 +330,19 @@ export function Editor({
       return;
     }
     setTool(next);
-    if (next !== 'select') setSelection([]);
+    if (next !== 'select') {
+      setSelection([]);
+      setOutlineId(undefined);
+    }
   }
   // Selecting any member of a group selects the whole group.
   function selectItem(id: string | null, topicId?: string) {
+    if (outlineId && outlineId !== id) setOutlineId(undefined);
     setSelection(id ? withGroups(current(), [id]) : []);
     setSelectedTopic(topicId);
   }
   function selectMany(ids: string[]) {
+    setOutlineId(undefined);
     setSelection(withGroups(current(), ids));
     setSelectedTopic(undefined);
   }
@@ -333,6 +352,53 @@ export function Editor({
       ? selection.filter((n) => !group.has(n))
       : withGroups(b, [...selection, ...group]));
     setSelectedTopic(undefined);
+  }
+  function openOutline(map: MindMap, id: string) {
+    canvas.current?.finish();
+    requestedTopicFocus.current = { mapId: map.id, topicId: id };
+    setOutlineId(map.id);
+  }
+  function closeOutline() {
+    if (outlineMap && outlineTopicId)
+      requestedTopicFocus.current = { mapId: outlineMap.id, topicId: outlineTopicId };
+    setOutlineId(undefined);
+  }
+  function prepareOutlinePaste(text: string, at: Point) {
+    const source = text.trim();
+    const map = item?.kind === 'mind-map' && topic ? item : undefined;
+    if (!source || (!map && !/[\r\n]/.test(source))) return false;
+    if (map?.locked) notice('Desbloqueie o mapa para importar o roteiro.');
+    else if (map && topic) setOutlinePaste({ text, mapId: map.id, topicId: topic.id });
+    else setOutlinePaste({ text, at: { x: at.x, y: at.y } });
+    return true;
+  }
+  function closeOutlinePaste() {
+    if (item?.kind === 'mind-map' && topic) requestedTopicFocus.current = { mapId: item.id, topicId: topic.id };
+    setOutlinePaste(undefined);
+  }
+  function importOutline(rows: OutlineRow[], title: string) {
+    if (!outlinePaste) return;
+    const b = current();
+    let map: MindMap, parentId: string, addMap: boolean;
+    if ('mapId' in outlinePaste) {
+      const existing = b.items.find(i => i.id === outlinePaste.mapId);
+      if (existing?.kind !== 'mind-map') throw new Error('O mapa de destino foi removido.');
+      map = existing;
+      parentId = outlinePaste.topicId;
+      addMap = false;
+    } else {
+      map = createMindMap(outlinePaste.at, title);
+      parentId = map.rootId;
+      addMap = true;
+    }
+    const imported = insertOutline(map, parentId, rows);
+    const next = { ...b, items: addMap ? [...b.items, imported.map] : b.items.map(i => i.id === map.id ? imported.map : i) };
+    checkBoardCapacity(next);
+    change(next);
+    setOutlinePaste(undefined);
+    setTool('select');
+    selectItem(map.id, imported.firstId);
+    requestedTopicFocus.current = { mapId: map.id, topicId: imported.firstId };
   }
   function startView(next: 'focus' | 'search') {
     if (!prior.current) prior.current = { camera: cam.current, selected: selection, topic: selectedTopic, tool };
@@ -379,20 +445,24 @@ export function Editor({
     applyExpansion(map, { ...map, topics: map.topics.map(t => t.id === id ? { ...t, collapsed } : t) },
       item?.id === map.id ? selectedTopic ?? id : id);
   }
-  function relocate(map: MindMap, id: string, destination: string, placement: Placement) {
+  function relocate(map: MindMap, id: string, destination: string, placement: Placement, keepSide = false) {
     if (map.locked) {
       notice('Mapa bloqueado. Desbloqueie para mover ramos.');
       return;
     }
-    const next = moveBranch(map, id, destination, placement);
+    const next = moveBranch(map, id, destination, placement, keepSide);
     if (next === map) return;
     const b = current();
     change({ ...b, items: b.items.map(item => item.id === map.id ? next : item) });
     requestedTopicFocus.current = { mapId: map.id, topicId: id };
   }
+  function runBranchCommand(map: MindMap, id: string, command: BranchCommand, inOutline = false) {
+    const target = commandTarget(map, id, command, inOutline);
+    if (target) relocate(map, id, target.id, target.placement, inOutline);
+  }
   function promptTopic(map: MindMap, topicId: string, command: TopicCommand) {
     const reference = map.topics.find((topic) => topic.id === topicId);
-    if (!reference || (command !== 'rename' && map.topics.length >= MAX_MIND_MAP_TOPICS)) return;
+    if (map.locked || !reference || (command !== 'rename' && map.topics.length >= MAX_MIND_MAP_TOPICS)) return;
     const kind = reference.parentId === null && command !== 'rename' ? 'append' : command;
     setTopicPrompt({ kind, mapId: map.id, topicId, label: reference.label });
   }
@@ -414,7 +484,7 @@ export function Editor({
     } else {
       const { kind, mapId, topicId: referenceId } = topicPrompt;
       const map = b.items.find((item) => item.id === mapId);
-      if (map?.kind !== 'mind-map') return closeTopicPrompt();
+      if (map?.kind !== 'mind-map' || map.locked) return closeTopicPrompt();
       const topicId = kind === 'rename' ? referenceId : uid();
       let next: MindMap;
       if (kind === 'rename') next = renameMindMapTopic(map, topicId, label);
@@ -659,6 +729,7 @@ export function Editor({
   function presentation(on: boolean) {
     canvas.current?.finish();
     setSelection([]);
+    setOutlineId(undefined);
     setPresent(on);
     if (on) {
       const req = document.documentElement.requestFullscreen?.();
@@ -674,7 +745,7 @@ export function Editor({
   }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (help || exit || conflict || topicPrompt || (e.target instanceof Element && e.target.closest('dialog'))) return;
+      if (e.defaultPrevented || help || exit || conflict || topicPrompt || outlinePaste || (e.target instanceof Element && e.target.closest('dialog'))) return;
       const target = e.target instanceof Element ? e.target : null,
         editing = !!target?.closest('input,textarea,select,[contenteditable=true]'),
         cmd = e.ctrlKey || e.metaKey;
@@ -684,13 +755,18 @@ export function Editor({
         void persist(e.shiftKey ? 'export' : 'save');
         return;
       }
+      if (outlineMap && !editing && e.key === 'Escape') {
+        e.preventDefault();
+        closeOutline();
+        return;
+      }
       if (mode && e.key === 'Escape') {
         e.preventDefault();
         endView();
         return;
       }
       if (editing) return;
-      if (cmd && e.key.toLowerCase() === 'f' && !present) {
+      if (cmd && e.key.toLowerCase() === 'f' && !present && !outlineMap) {
         e.preventDefault();
         startView('search');
         return;
@@ -717,11 +793,10 @@ export function Editor({
         history(e.shiftKey || e.key.toLowerCase() === 'y');
         return;
       }
+      if (outlineMap) return;
       if (e.altKey && !cmd && !e.shiftKey && focusedTopic && item?.kind === 'mind-map' && isMindMapDirection(e.key)) {
         e.preventDefault();
-        const command = ({ ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'promote', ArrowRight: 'demote' } as const)[e.key];
-        const target = commandTarget(item, focusedTopic.id, command);
-        if (target) relocate(item, focusedTopic.id, target.id, target.placement);
+        runBranchCommand(item, focusedTopic.id, branchCommandKeys[e.key]);
         return;
       }
       if (cmd && !e.altKey && e.key.toLowerCase() === 'a') {
@@ -933,7 +1008,18 @@ export function Editor({
           </div>
         </header>
       )}
-      <div className="editing-area">
+      <div className="editing-area" data-outline={outlineMap ? true : undefined}>
+        {outlineMap && shownOutline && outlineTopicId && (
+          <TopicOutline
+            map={outlineMap} shown={shownOutline} topicId={outlineTopicId} tree={outlineTree}
+            onSelect={id => { if (id !== selectedTopic) setSelectedTopic(id); }}
+            onEdit={command => promptTopic(outlineMap, outlineTopicId, command)}
+            onMove={command => runBranchCommand(outlineMap, outlineTopicId, command, true)}
+            onToggle={id => toggleTopic(outlineMap, id)}
+            onPaste={() => setOutlinePaste({ text: '', mapId: outlineMap.id, topicId: outlineTopicId })}
+            onClose={closeOutline}
+          />
+        )}
         {mode && <section className="map-view-panel" aria-label={mode === 'search' ? 'Localizar tópicos' : 'Foco no ramo'}>
           {mode === 'search' && <>
             <input autoFocus aria-label="Localizar tópico no quadro" placeholder="Localizar tópico…" value={query}
@@ -966,6 +1052,10 @@ export function Editor({
           select={selectItem}
           selectMany={selectMany}
           toggle={toggleItem}
+          onPasteOutline={prepareOutlinePaste}
+          outlineFocus={outlineMap && ((mapId, id) => {
+            if (mapId === outlineMap.id) focusOutlineTopic(outlineTree.current, visibleAncestor(shownOutline ?? outlineMap, id));
+          })}
           onCreateMap={(at) => setTopicPrompt({ kind: 'create', at })}
           onRenameTopic={(map, topicId) => promptTopic(map, topicId, 'rename')}
           api={canvas}
@@ -1131,10 +1221,7 @@ export function Editor({
                         canvas.current?.branchAction(action);
                       } else if (action.startsWith('child:')) {
                         relocate(item, topic.id, action.slice(6), 'child');
-                      } else {
-                        const target = commandTarget(item, topic.id, action as BranchCommand);
-                        if (target) relocate(item, topic.id, target.id, target.placement);
-                      }
+                      } else runBranchCommand(item, topic.id, action as BranchCommand);
                     }}>
                       <option value="" disabled>Operações do ramo</option>
                       {([['up', 'Mover acima'], ['down', 'Mover abaixo'], ['promote', 'Promover'],
@@ -1163,6 +1250,11 @@ export function Editor({
                       Ajustar este mapa à tela
                     </button>
                   </div>
+                )}
+                {tool === 'select' && item?.kind === 'mind-map' && topic && (
+                  <button type="button" className="btn outline outline-switch" onClick={() => openOutline(item, topic.id)}>
+                    <ListTree size={16} /> Tópicos
+                  </button>
                 )}
                 {tool === 'select' && chosen.length > 0 && (
                   <div className="selection-actions" role="group" aria-label="Ações da seleção">
@@ -1356,6 +1448,13 @@ export function Editor({
           setLayoutOpen(false);
           requestAnimationFrame(() => canvas.current?.focusTopic(item.id, topic.id));
         }} />
+      )}
+      {outlinePaste && (
+        <OutlinePasteDialog text={outlinePaste.text}
+          destination={pasteMap && 'topicId' in outlinePaste
+            ? pasteMap.topics.find(t => t.id === outlinePaste.topicId)?.label : undefined}
+          capacity={MAX_MIND_MAP_TOPICS - (pasteMap?.topics.length ?? 1)}
+          onImport={importOutline} onClose={closeOutlinePaste} />
       )}
       {topicPrompt && (
         <TopicDialog prompt={topicPrompt} onClose={closeTopicPrompt} onConfirm={confirmTopic} />
