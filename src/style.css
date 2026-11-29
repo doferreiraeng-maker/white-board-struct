@@ -846,6 +846,28 @@ kbd {
   width: 27px;
   height: 26px;
 }
+.selection-actions .icon-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.selection-actions .unlock-button {
+  color: #fff;
+  background: #4b5468;
+}
+.lock-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #eef0f4;
+  color: #3f475a;
+  font-size: 12px;
+  font-weight: 600;
+}
+.lock-badge {
+  cursor: pointer;
+}
 .view-dock {
   position: absolute;
   right: 17px;

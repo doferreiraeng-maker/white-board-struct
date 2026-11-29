@@ -5,7 +5,10 @@ export type Camera = Point & { zoom: number };
 export type Bounds = Point & { w: number; h: number };
 export type ShapeKind = 'process' | 'decision' | 'terminal';
 export type Tool = 'select' | 'hand' | 'pen' | 'marker' | 'eraser' | 'text' | 'shape' | 'connect' | 'mind-map';
-export type Ink = Point & {
+// Optional in v1 and v2: a reader that ignores them still keeps the whole lesson content.
+// `group` joins objects in a single-level group. `locked` protects an object or every member of a group.
+export type Protection = { group?: string; locked?: boolean };
+export type Ink = Protection & Point & {
   id: string;
   kind: 'ink';
   color: string;
@@ -13,21 +16,24 @@ export type Ink = Point & {
   marker: boolean;
   points: Point[];
 };
-export type Caption = Point & { id: string; kind: 'text'; text: string; color: string; size: number };
-export type Figure = Bounds & {
+export type Caption = Protection & Point & { id: string; kind: 'text'; text: string; color: string; size: number };
+export type Figure = Protection & Bounds & {
   id: string;
   kind: 'shape';
   shape: ShapeKind;
   label: string;
   color: string;
 };
-export type Picture = Bounds & { id: string; kind: 'image'; asset: string; alt: string };
-export type Edge = { id: string; kind: 'edge'; from: string; to: string; color: string };
+export type Picture = Protection & Bounds & { id: string; kind: 'image'; asset: string; alt: string };
+// A connector follows its shapes and is protected when both of them are locked.
+export type Edge = {
+  id: string; kind: 'edge'; from: string; to: string; color: string; group?: undefined; locked?: undefined;
+};
 export type BranchLayout = 'org' | 'list';
 export type MapLayoutMode = 'radial' | BranchLayout;
 type BranchSide = 'left' | 'right';
 export type MindMapTopic = { id: string; parentId: string | null; label: string; pin?: Point; layoutMode?: BranchLayout; collapsed?: boolean; side?: BranchSide };
-export type MindMap = Point & {
+export type MindMap = Protection & Point & {
   id: string;
   kind: 'mind-map';
   layoutMode?: MapLayoutMode;
@@ -273,14 +279,27 @@ export function usedImageIds(items: Item[]): Set<string> {
   return new Set(items.filter((i) => i.kind === 'image').map((i) => i.asset));
 }
 export function removeItems(board: Board, ids: Set<string>): Board {
-  const items = board.items.filter(
+  const kept = board.items.filter(
     (i) => !ids.has(i.id) && !(i.kind === 'edge' && (ids.has(i.from) || ids.has(i.to))),
   );
-  if (items.length === board.items.length) return board;
+  if (kept.length === board.items.length) return board;
+  const items = dissolveSingleGroups(kept);
   if (!board.items.some((i) => i.kind === 'image' && ids.has(i.id))) return { ...board, items };
   const used = usedImageIds(items);
   const assets = Object.fromEntries(Object.entries(board.assets).filter(([key]) => used.has(key)));
   return { ...board, items, assets };
+}
+// A group needs at least two members. Removing the others leaves a plain object.
+export function dissolveSingleGroups(items: Item[]): Item[] {
+  const sizes = new Map<string, number>();
+  for (const item of items)
+    if (item.kind !== 'edge' && item.group) sizes.set(item.group, (sizes.get(item.group) ?? 0) + 1);
+  if (![...sizes.values()].some((size) => size < 2)) return items;
+  return items.map((item) => {
+    if (item.kind === 'edge' || !item.group || sizes.get(item.group)! > 1) return item;
+    const { group: _, ...plain } = item;
+    return plain as Item;
+  });
 }
 export function pathData(ink: Ink): string {
   const pts = ink.points;

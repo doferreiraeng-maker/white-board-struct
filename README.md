@@ -15,6 +15,12 @@ A roda do mouse aplica zoom sobre o cursor. A mão, a tecla Espaço com arraste 
 
 Cada traço, arraste, passagem da borracha ou edição de texto concluída ocupa um passo em **Desfazer**. **Esc** cancela a edição em andamento. Ao voltar ao conteúdo da última gravação, o indicador volta a **Salvo na pasta**. Você pode navegar e sair do quadro livremente. Para reabri-lo com o novo enquadramento, clique em **Salvar** depois de ajustar a vista.
 
+### Agrupar e bloquear objetos
+
+Com a ferramenta Selecionar, use **Shift+clique** para acrescentar ou retirar objetos da seleção, ou **Ctrl+A** para selecionar todo o quadro. **Agrupar** (Ctrl+G) reúne a seleção em um grupo. Um clique em qualquer membro seleciona o grupo inteiro, que se move pelo arraste ou pelas setas. **Desagrupar** (Ctrl+Shift+G) devolve os objetos às mesmas posições. Os grupos têm um único nível: agrupar uma seleção que já contém um grupo forma um novo grupo com todos os membros. Os objetos conservam seus IDs, e as setas continuam ligadas às formas de dentro e de fora do grupo. A borracha apaga apenas o objeto tocado. O grupo se desfaz quando resta um único membro.
+
+**Bloquear** (Ctrl+Shift+L) protege o objeto selecionado ou o grupo inteiro. Um objeto bloqueado permanece no lugar ao desenhar, apagar ou usar atalhos: a borracha, a exclusão, o recorte, as setas, o arraste, o redimensionamento e a edição de texto, cor ou traço não o alteram. Arrastar sobre ele desloca a vista, como o fundo do quadro. Uma seta entre duas formas bloqueadas também fica protegida. Um cadeado identifica cada objeto bloqueado. Clique no objeto ou no cadeado e use **Desbloquear** na barra da seleção, ou Ctrl+Shift+L. Copiar e duplicar funcionam com objetos bloqueados: a cópia mantém o bloqueio e forma um novo grupo. Agrupar, desagrupar, bloquear e desbloquear ocupam um passo em **Desfazer**.
+
 ### Criar um mapa mental
 
 Escolha **Mapa mental** (G), clique onde deseja posicionar o tema central e dê um nome a ele. Selecione um tópico e clique em **Adicionar ramo** para criar um filho. Os ramos criados na raiz se distribuem pelos dois lados. Os irmãos inseridos acima ou abaixo ficam no lado do tópico selecionado. As caixas se ajustam ao texto e reservam espaço para os descendentes. Use **Ajustar este mapa à tela** para enquadrar o mapa selecionado. O arquivo `.wbs` conserva os lados, a ordem e o enquadramento.
@@ -48,6 +54,9 @@ Se o aplicativo fechar inesperadamente, abra a mesma biblioteca. Em **Rascunhos 
 | Texto / fluxograma / mapa mental / imagem | T / F / G / I |
 | Encerrar edição de texto | Ctrl+Enter ou clique fora do texto |
 | Mover objeto selecionado | Setas, ou Shift+setas para passos maiores |
+| Acrescentar ou retirar da seleção / selecionar tudo | Shift+clique / Ctrl+A |
+| Agrupar / desagrupar | Ctrl+G / Ctrl+Shift+G |
+| Bloquear ou desbloquear | Ctrl+Shift+L |
 | Copiar / recortar seleção | Ctrl+C / Ctrl+X |
 | Colar no quadro de destino / duplicar com deslocamento | Ctrl+V / Ctrl+D |
 | Colar a última seleção copiada nesta janela | Ctrl+Alt+V |
@@ -84,6 +93,8 @@ Quadros sem mapas mentais são gravados no formato **v1**, usado pela versão 0.
 O leitor v1 aceita a ausência da grade (ligada), da câmera (centro em 0, 0 e zoom de 100%) e do catálogo de mídias (vazio). Uma referência de imagem exige a mídia correspondente. Arestas guardam os IDs das duas formas em `from` e `to`. IDs repetidos, relações sem destino ou valores inválidos impedem a abertura.
 
 A v2 mantém o envelope do pacote e acrescenta o objeto `mind-map` em `board.items`. O mapa contém `id`, `x` e `y` (centro do tema no quadro), `rootId` e `topics`. Cada tópico contém `id`, `label` e `parentId`. A raiz usa `parentId: null`. Os demais tópicos têm um pai do mesmo mapa e a ordem dos irmãos segue o vetor `topics`. Um mapa aceita até 500 tópicos com rótulos de até 72 caracteres. Mapas exigem um leitor v2. Quadros v1 reabrem com seus objetos e conexões originais.
+
+Os objetos, exceto as setas, aceitam dois campos opcionais nas duas versões. `group` guarda o ID do grupo de um nível ao qual o objeto pertence. `locked: true` indica um objeto bloqueado. Um leitor que ignore esses campos abre a aula com todo o conteúdo. Por isso, eles não exigem uma nova versão do formato.
 
 Um campo opcional pode permanecer na v1 quando tiver um valor padrão e puder ser ignorado por um leitor anterior sem perder conteúdo da aula. Um novo tipo de objeto, uma mudança de significado ou um vínculo que um leitor anterior perderia exige uma nova versão. Ao introduzi-la, mantenha o normalizador da versão anterior e teste a migração com os arquivos históricos. O leitor verifica a versão antes de carregar as imagens.
 
@@ -125,7 +136,7 @@ npm run build
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 ```
 
-O teste de interface percorre desenho, edição, fluxograma, colagem pelo clipboard, gravação, listagem e abertura do arquivo em um segundo perfil sem acesso ao armazenamento do primeiro. Para executar com a versão web compilada, use os comandos abaixo.
+O teste de interface percorre desenho, edição, fluxograma, colagem pelo clipboard, grupos, bloqueio, gravação, listagem e abertura do arquivo em um segundo perfil sem acesso ao armazenamento do primeiro. Para executar com a versão web compilada, use os comandos abaixo.
 
 ```sh
 python -m pip install playwright

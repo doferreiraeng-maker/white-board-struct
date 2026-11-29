@@ -54,7 +54,8 @@ function MindMapGlyph({ map, activeTopic, interactive }: {
   count(map.rootId);
   return (
     <g
-      data-item={map.id} data-kind="mind-map" transform={`translate(${map.x} ${map.y})`}
+      data-item={map.id} data-kind="mind-map" data-group={map.group} data-locked={map.locked || undefined}
+      transform={`translate(${map.x} ${map.y})`}
       role={interactive ? 'tree' : undefined}
       aria-label={interactive ? `Mapa mental: ${nodes[0].topic.label}` : undefined}
       aria-describedby={interactive ? 'mind-map-keyboard-help' : undefined}
@@ -208,7 +209,10 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive }: {
     );
   }
   return (
-    <g data-item={i.id} data-kind={i.kind} transform={`translate(${i.x} ${i.y})`}>
+    <g
+      data-item={i.id} data-kind={i.kind} data-group={i.group} data-locked={i.locked || undefined}
+      transform={`translate(${i.x} ${i.y})`}
+    >
       {child}
     </g>
   );
