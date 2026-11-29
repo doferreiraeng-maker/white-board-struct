@@ -5,7 +5,7 @@ import { minMapFitZoom, bounds, edges, fit, removeItems, uid, world, zoomAt } fr
 import type { Board, Bounds, Camera, Caption, Figure, Ink, Item, MindMap, Picture, Point, ShapeKind, Tool } from './model';
 import { moveItems, protectedIds, unlockedIds, withGroups } from './groups';
 import { checkImageCapacity } from './archive';
-import { imageAsset, Scene } from './scene';
+import { boardGrid, boardPaper, imageAsset, Scene } from './scene';
 import { branchMaps, descendants, graftBranch, moveBranch } from './map-branches';
 import type { Placement } from './map-branches';
 import { clipboardText, pasteSelection, readClipboardText } from './selection-clipboard';
@@ -756,7 +756,7 @@ export function BoardCanvas(p: Props) {
   const z = p.camera.zoom,
     tx = view.w / 2 - p.camera.x * z,
     ty = view.h / 2 - p.camera.y * z;
-  let spacing = 24 * z;
+  let spacing = boardGrid.size * z;
   while (spacing < 13) spacing *= 2;
   while (spacing > 36) spacing /= 2;
   const line = edit?.item;
@@ -764,6 +764,7 @@ export function BoardCanvas(p: Props) {
   return (
     <div
       ref={host}
+      style={{ backgroundColor: boardPaper }}
       className={'board-surface cursor-' + (moving ? 'moving' : p.present ? 'hand' : p.tool)}
       onDragOver={(e) => {
         if (!p.present && e.dataTransfer.types.includes('Files')) e.preventDefault();
@@ -844,7 +845,7 @@ export function BoardCanvas(p: Props) {
                 height={spacing}
                 patternUnits="userSpaceOnUse"
               >
-                <circle cx="1.5" cy="1.5" r="1" fill="#d5d7de" />
+                <circle cx={boardGrid.center} cy={boardGrid.center} r={boardGrid.radius} fill={boardGrid.color} />
               </pattern>
             </defs>
             <rect width="100%" height="100%" fill="url(#dots)" />

@@ -130,6 +130,7 @@ def check_mind_map(browser, url, output):
         expect(page.get_by_text("Salvo na pasta", exact=True)).to_be_visible()
         with page.expect_download() as exported:
             button(page, "Exportar").click()
+            button(page, "Exportar .wbs").click()
         path = output / exported.value.suggested_filename
         exported.value.save_as(path)
         map_item = package_map(path, stroke)
@@ -245,6 +246,7 @@ def check_mind_map_keyboard(browser, url, output):
 
         with page.expect_download() as exported:
             button(page, "Exportar").click()
+            button(page, "Exportar .wbs").click()
         path = output / exported.value.suggested_filename
         exported.value.save_as(path)
         with ZipFile(path) as archive:
@@ -519,6 +521,7 @@ def check_branch_placement(browser, url, output):
         pinned = branch.get_attribute("transform")
         with page.expect_download() as exported:
             button(page, "Exportar").click()
+            button(page, "Exportar .wbs").click()
         path = output / exported.value.suggested_filename
         exported.value.save_as(path)
         button(page, "Voltar para Meus quadros").click()

@@ -638,7 +638,6 @@ kbd {
 }
 .board-surface {
   overflow: hidden;
-  background: #fefefd;
 }
 .drawing {
   outline: none;
@@ -1402,3 +1401,19 @@ dialog .conflict-error { margin-top: 10px; color: #9d2724; }
 .outline-problems { color: #8b3323; }
 .outline-problems ul { margin: 4px 0 0; padding-inline-start: 20px; }
 .outline-import .modal-buttons { margin-top: 4px; }
+
+.export-form { display: grid; gap: 12px; }
+.export-form label { display: grid; gap: 4px; font-weight: 600; }
+.export-form select {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid #b3b8ca;
+  border-radius: 6px;
+  background: white;
+}
+.export-options { display: grid; gap: 9px 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.export-dimensions { font-variant-numeric: tabular-nums; }
+.export-limit { display: grid; gap: 6px; }
+.export-limit .btn { white-space: normal; }
+.export-form .modal-buttons { margin-top: 6px; }
