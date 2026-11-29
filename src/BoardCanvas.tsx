@@ -26,6 +26,7 @@ export type Brush = { color: string; width: number; size: number; shape: ShapeKi
 export type CanvasActions = {
   finish(): void;
   cancel(): void;
+  hasTemporaryLasso(): boolean;
   hasPending(): boolean;
   snapshot(): Board;
   branchAction(action: 'copy' | 'paste' | 'duplicate'): void;
@@ -402,6 +403,7 @@ export function BoardCanvas(p: Props) {
   useImperativeHandle(p.api, () => ({
     finish,
     cancel,
+    hasTemporaryLasso: () => gesture.current?.type === 'lasso' && !!gesture.current.temporary,
     hasPending: () => gestureChanged(gesture.current) || textChanged(editRef.current),
     snapshot: () => withText(withGesture(p.current(), gesture.current), editRef.current),
     fit: (map) => setCamera(map ? fit([map], view, minMapFitZoom) : fit(p.current().items, view)),
@@ -604,6 +606,7 @@ export function BoardCanvas(p: Props) {
       const [a, b] = [...touches.current.values()];
       setDraft(null);
       setFrameDraft(undefined);
+      setSelectionPreview(null);
       setDrop(null);
       setMoving(true);
       gesture.current = {
@@ -866,7 +869,7 @@ export function BoardCanvas(p: Props) {
     chosen = shown.items.filter((i) => chosenIds.has(i.id)),
     selected = chosen.length === 1 ? chosen[0] : undefined;
   const box =
-    !p.present && !p.sceneFrame && chosen.length && (p.tool === 'select' || source)
+    !p.present && !p.sceneFrame && chosen.length
       ? union(chosen.map((i) => bounds(i, lines)))
       : undefined;
   const locks = protectedIds(shown.items);
@@ -1012,7 +1015,7 @@ export function BoardCanvas(p: Props) {
                 strokeDasharray={`${5 / z} ${4 / z}`}
                 pointerEvents="none"
               />
-              {!source && !selected?.locked && (selected?.kind === 'image' || selected?.kind === 'shape') && (
+              {p.tool === 'select' && !source && !selected?.locked && (selected?.kind === 'image' || selected?.kind === 'shape') && (
                 <rect
                   data-resize="true"
                   aria-label="Redimensionar"

@@ -437,13 +437,27 @@ function inside(point: Point, polygon: Point[]) {
   }
   return yes;
 }
+function segmentIntersectsPolygon([a, b]: [Point, Point], polygon: Point[]) {
+  return inside(a, polygon) || inside(b, polygon) ||
+    polygon.some((p, i) => segmentsCross(a, b, p, polygon[(i + 1) % polygon.length]));
+}
 export function selectRectangle(
   items: Item[],
   rect: Bounds,
   lines?: Map<string, [Point, Point]>,
 ): string[] {
+  const corners = [
+    { x: rect.x, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y + rect.h },
+    { x: rect.x, y: rect.y + rect.h },
+  ];
   return items.filter((item) => {
-    const b = bounds(item, lines);
+    if (item.kind === 'edge') {
+      const line = lines?.get(item.id);
+      return !!line && segmentIntersectsPolygon(line, corners);
+    }
+    const b = bounds(item);
     return b && b.x <= rect.x + rect.w && b.x + b.w >= rect.x && b.y <= rect.y + rect.h && b.y + b.h >= rect.y;
   }).map((item) => item.id);
 }
@@ -452,14 +466,7 @@ export function selectLasso(items: Item[], polygon: Point[], lines?: Map<string,
   return items.filter((item) => {
     if (item.kind === 'edge') {
       const line = lines?.get(item.id);
-      if (!line) return false;
-      return (
-        inside(line[0], polygon) ||
-        inside(line[1], polygon) ||
-        polygon.some((p, i) =>
-          segmentsCross(line[0], line[1], p, polygon[(i + 1) % polygon.length]),
-        )
-      );
+      return !!line && segmentIntersectsPolygon(line, polygon);
     }
     if (item.kind === 'ink') {
       return (

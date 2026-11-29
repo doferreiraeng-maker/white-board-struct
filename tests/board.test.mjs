@@ -249,3 +249,11 @@ test('a última referência libera a imagem e o limite é verificado antes da in
   assert.throws(() => checkImageCapacity(one, 96 * 1024 * 1024), /96 MiB/);
   assert.doesNotThrow(() => checkImageCapacity(empty, 96 * 1024 * 1024));
 });
+
+test('retângulo só seleciona a seta quando toca o segmento', () => {
+  const edge = { kind: 'edge', id: 'diagonal', from: 'a', to: 'b', color: '#394ad0' };
+  const lines = new Map([[edge.id, [{ x: 0, y: 0 }, { x: 100, y: 100 }]]]);
+  assert.deepEqual(selectRectangle([edge], { x: 1, y: 85, w: 10, h: 10 }, lines), []);
+  assert.deepEqual(selectRectangle([edge], { x: 47, y: 46, w: 10, h: 10 }, lines), ['diagonal']);
+  assert.deepEqual(selectRectangle([edge], { x: 0, y: 0, w: 1, h: 1 }, lines), ['diagonal']);
+});

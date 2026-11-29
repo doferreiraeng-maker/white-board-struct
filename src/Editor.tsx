@@ -960,9 +960,10 @@ export function Editor({
         return;
       }
       if (e.key === 'Escape') {
+        const preserveTool = canvas.current?.hasTemporaryLasso();
         canvas.current?.cancel();
         selectItem(null);
-        setTool('select');
+        if (!preserveTool) setTool('select');
         if (focusedTopic) {
           e.preventDefault();
           selectTool.current?.focus();
@@ -1294,10 +1295,10 @@ export function Editor({
                 </button>
               </div>
             </div>
-            {(showColor || (chosen.length > 0 && tool === 'select')) && (
+            {(showColor || chosen.length > 0) && (
               <div className="property-bar">
-                <div className="property-name" title={tool === 'select' ? selectionName : undefined}>
-                  {tool === 'select' ? selectionName : activeName}
+                <div className="property-name" title={chosen.length > 0 ? selectionName : undefined}>
+                  {chosen.length > 0 ? selectionName : activeName}
                 </div>
                 {tool === 'select' && anyLocked && (
                   <span className="lock-state" role="status">
