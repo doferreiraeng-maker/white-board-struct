@@ -343,3 +343,67 @@ def check_branch_moves(browser, url):
         expect(topic_on(page, "Ensaios")).to_have_attribute("aria-level", "1")
         expect(topic_on(page, "Solo")).to_have_attribute("aria-level", "2")
         expect(topic_on(page, "Curso")).to_have_count(0)
+
+
+def check_visibility(browser, url):
+    with browser.new_context(viewport={"width": 1280, "height": 850}) as ctx:
+        page = ctx.new_page()
+        page.goto(url)
+        button(page, "Abrir biblioteca").click()
+        button(page, "Novo quadro").click()
+        canvas = page.get_by_test_id("canvas")
+        button(page, "Mapa mental").click()
+        canvas.click(position={"x": 350, "y": 300})
+        name_topic(page, "Aula")
+        for parent, label in [("Aula", "Solos"), ("Aula", "Estruturas"), ("Solos", "Ensaios"),
+                              ("Ensaios", "Granulometria"), ("Estruturas", "Vigas")]:
+            topic_on(page, parent).click()
+            button(page, "Adicionar ramo").click()
+            name_topic(page, label)
+        topic_on(page, "Granulometria").focus()
+        ops = page.get_by_label("Operações do ramo")
+        ops.select_option("depth:2")
+        solos = topic_on(page, "Solos")
+        expect(solos).to_be_focused()
+        expect(solos).to_have_attribute("aria-expanded", "false")
+        expect(button(page, "Expandir Solos, 2 descendentes ocultos")).to_be_visible()
+        solos.press("Space")
+        expect(solos).to_have_attribute("aria-expanded", "true")
+        expect(topic_on(page, "Ensaios")).to_be_visible()
+        solos.press("Space")
+        old_view = map_on(page).locator("..").get_attribute("transform")
+        solos.press("Control+f")
+        page.get_by_label("Localizar tópico no quadro").fill("GRANULOMETRIA")
+        button(page, "Aula › Solos › Ensaios › Granulometria").click()
+        expect(topic_on(page, "Granulometria")).to_be_focused()
+        expect(topic_on(page, "Vigas")).to_have_count(0)
+        page.keyboard.press("Escape")
+        expect(solos).to_be_focused()
+        expect(topic_on(page, "Granulometria")).to_have_count(0)
+        ops.select_option("focus")
+        expect(topic_on(page, "Estruturas")).to_have_count(0)
+        page.keyboard.press("Escape")
+        expect(topic_on(page, "Estruturas")).to_be_visible()
+        expect(solos).to_be_focused()
+        assert map_on(page).locator("..").get_attribute("transform") == old_view
+
+        # A held Space pans the canvas and leaves the selected branch collapsed.
+        box = solos.bounding_box()
+        x, y = box["x"] + 10, box["y"] + 10
+        page.keyboard.down("Space")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 40, y + 15, steps=5)
+        page.mouse.up()
+        page.keyboard.up("Space")
+        expect(solos).to_have_attribute("aria-expanded", "false")
+        assert map_on(page).locator("..").get_attribute("transform") != old_view
+
+        # An explicit level change during search survives closing the search.
+        solos.press("Control+f")
+        page.get_by_label("Localizar tópico no quadro").fill("granulo")
+        button(page, "Aula › Solos › Ensaios › Granulometria").click()
+        ops.select_option("depth:4")
+        button(page, "Fechar busca").click()
+        expect(topic_on(page, "Granulometria")).to_be_visible()
+        expect(topic_on(page, "Vigas")).to_be_visible()

@@ -34,6 +34,7 @@ import type { LucideIcon } from 'lucide-react';
 import { DesktopOpen } from './DesktopOpen';
 import { commandTarget, descendants, moveBranch } from './map-branches';
 import type { BranchCommand, Placement } from './map-branches';
+import { findMapTopics, mapLevels, projectMap, setMapDepth, visibleAncestor } from './map-visibility';
 import { BoardCanvas } from './BoardCanvas';
 import type { Brush, CanvasActions } from './BoardCanvas';
 import {
@@ -178,6 +179,16 @@ export function Editor({
     [selectedTopic, setSelectedTopic] = useState<string>(),
     [present, setPresent] = useState(false),
     [help, setHelp] = useState(false);
+  const [mode, setMode] = useState<'focus' | 'search' | null>(null);
+  const [targetTopic, setTargetTopic] = useState<{ mapId: string; topicId: string }>();
+  const [query, setQuery] = useState('');
+  const prior = useRef<{ camera: Camera; selected: string | null; topic?: string; tool: Tool } | null>(null);
+  const maps = useMemo(() => board.items.filter(i => i.kind === 'mind-map'), [board.items]);
+  const targetMap = maps.find(m => m.id === targetTopic?.mapId);
+  const projected = useMemo(() => targetMap && targetTopic && projectMap(targetMap,
+    mode === 'focus' ? targetTopic.topicId : undefined, mode === 'search' ? targetTopic.topicId : undefined),
+    [mode, targetMap, targetTopic]);
+  const results = useMemo(() => findMapTopics(maps, query), [maps, query]);
   const [topicPrompt, setTopicPrompt] = useState<TopicPrompt | null>(null);
   const [exit, setExit] = useState<Destination | null>(null),
     [busy, setBusy] = useState<FileOperation>(null),
@@ -208,7 +219,7 @@ export function Editor({
     if (document.title !== name) document = { ...document, title: name };
     if (!hasUnsavedContent({ ...history, present: document })) return null;
     return {
-      board: document, camera: cam.current, entry: file.current, libraryId: initial.libraryId,
+      board: document, camera: prior.current?.camera ?? cam.current, entry: file.current, libraryId: initial.libraryId,
       origin: file.current?.name ?? initial.origin ?? 'Quadro novo',
     };
   }, setDraftStatus));
@@ -269,7 +280,7 @@ export function Editor({
     setTitle(next.present.title);
     const map = next.present.items.find((item) => item.id === selected);
     if (map?.kind === 'mind-map') {
-      const requested = map.topics.find((entry) => entry.id === selectedTopic)?.id ?? map.rootId;
+      const requested = visibleAncestor(map, selectedTopic ?? map.rootId);
       if (topicHadFocus) requestedTopicFocus.current = { mapId: map.id, topicId: requested };
       selectItem(map.id, requested);
     } else selectItem(null);
@@ -286,6 +297,46 @@ export function Editor({
   function selectItem(id: string | null, topicId?: string) {
     select(id);
     setSelectedTopic(topicId);
+  }
+  function startView(next: 'focus' | 'search') {
+    if (!prior.current) prior.current = { camera: cam.current, selected, topic: selectedTopic, tool };
+    setMode(next);
+    setQuery('');
+    setTool('select');
+    if (next === 'focus' && item?.kind === 'mind-map' && topic) {
+      setTargetTopic({ mapId: item.id, topicId: topic.id });
+      canvas.current?.fit(projectMap(item, topic.id));
+    } else setTargetTopic(undefined);
+  }
+  function endView() {
+    const previous = prior.current;
+    if (!previous) return;
+    prior.current = null;
+    setMode(null);
+    setQuery('');
+    setTargetTopic(undefined);
+    onCamera(previous.camera);
+    setTool(previous.tool);
+    const map = maps.find(m => m.id === previous.selected);
+    const id = map && visibleAncestor(map, previous.topic ?? map.rootId);
+    selectItem(previous.selected, id);
+    if (map && id && previous.tool === 'select') requestAnimationFrame(() => canvas.current?.focusTopic(map.id, id, false));
+  }
+  function applyExpansion(map: MindMap, next: MindMap, id: string) {
+    if (mode === 'search') setTargetTopic(undefined);
+    const b = current();
+    change({ ...b, items: b.items.map(i => i.id === map.id ? next : i) });
+    const visible = mode === 'focus' && targetTopic ? projectMap(next, targetTopic.topicId) : next;
+    const focusId = visibleAncestor(visible, id);
+    selectItem(map.id, focusId);
+    requestedTopicFocus.current = { mapId: map.id, topicId: focusId };
+  }
+  function toggleTopic(map: MindMap, id: string) {
+    if (!map.topics.some(t => t.parentId === id)) return;
+    const shown = projected?.id === map.id ? projected : map;
+    const collapsed = !shown.topics.find(t => t.id === id)?.collapsed;
+    applyExpansion(map, { ...map, topics: map.topics.map(t => t.id === id ? { ...t, collapsed } : t) },
+      selected === map.id ? selectedTopic ?? id : id);
   }
   function relocate(map: MindMap, id: string, destination: string, placement: Placement) {
     const next = moveBranch(map, id, destination, placement);
@@ -359,7 +410,7 @@ export function Editor({
   async function persist(mode: 'save' | 'copy' | 'export' = 'save', target = space): Promise<boolean> {
     if (lock.current) return false;
     flush();
-    const doc = current(), view = cam.current, old = file.current;
+    const doc = current(), view = prior.current?.camera ?? cam.current, old = file.current;
     lock.current = 'write';
     setBusy('write');
     setConflictError('');
@@ -545,7 +596,17 @@ export function Editor({
         void persist(e.shiftKey ? 'export' : 'save');
         return;
       }
+      if (mode && e.key === 'Escape') {
+        e.preventDefault();
+        endView();
+        return;
+      }
       if (editing) return;
+      if (cmd && e.key.toLowerCase() === 'f' && !present) {
+        e.preventDefault();
+        startView('search');
+        return;
+      }
       if (e.key === 'Escape') {
         canvas.current?.cancel();
         if (present) presentation(false);
@@ -579,7 +640,7 @@ export function Editor({
       if (item?.kind === 'mind-map' && focusedTopic) {
         if (isMindMapDirection(e.key) && !e.shiftKey) {
           e.preventDefault();
-          const next = findDirectionalMindMapTopic(item, focusedTopic.id, e.key);
+          const next = findDirectionalMindMapTopic(projected?.id === item.id ? projected : item, focusedTopic.id, e.key);
           if (next) canvas.current?.focusTopic(item.id, next);
           return;
         }
@@ -765,8 +826,24 @@ export function Editor({
         </header>
       )}
       <div className="editing-area">
+        {mode && <section className="map-view-panel" aria-label={mode === 'search' ? 'Localizar tópicos' : 'Foco no ramo'}>
+          {mode === 'search' && <>
+            <input autoFocus aria-label="Localizar tópico no quadro" placeholder="Localizar tópico…" value={query}
+              onChange={e => { setQuery(e.target.value); setTargetTopic(undefined); }} />
+            {query.trim() && !results.length && <span>Nenhum tópico encontrado.</span>}
+            {results.map(result => <button key={result.mapId + '/' + result.topicId} onClick={() => {
+              setTargetTopic(result);
+              selectItem(result.mapId, result.topicId);
+              requestAnimationFrame(() => canvas.current?.focusTopic(result.mapId, result.topicId));
+            }}>{result.path}</button>)}
+          </>}
+          <button onClick={endView}>{mode === 'focus' ? 'Sair do foco' : 'Fechar busca'}</button>
+        </section>}
         <BoardCanvas
           board={board}
+          projected={projected}
+          focusMode={mode === 'focus'}
+          onToggle={toggleTopic}
           current={current}
           change={change}
           onPendingChange={setCanvasPending}
@@ -932,7 +1009,9 @@ export function Editor({
                     </button>
                     <select aria-label="Operações do ramo" value="" onChange={event => {
                       const action = event.target.value;
-                      if (action === 'copy' || action === 'paste' || action === 'duplicate') {
+                      if (action === 'focus' || action === 'search') startView(action);
+                      else if (action.startsWith('depth:')) applyExpansion(item, setMapDepth(item, Number(action.slice(6))), topic.id);
+                      else if (action === 'copy' || action === 'paste' || action === 'duplicate') {
                         canvas.current?.branchAction(action);
                       } else if (action.startsWith('child:')) {
                         relocate(item, topic.id, action.slice(6), 'child');
@@ -945,6 +1024,12 @@ export function Editor({
                       {([['up', 'Mover acima'], ['down', 'Mover abaixo'], ['promote', 'Promover'],
                         ['demote', 'Rebaixar']] as const).map(([action, label]) =>
                         <option key={action} value={action} disabled={!commandTarget(item, topic.id, action)}>{label}</option>)}
+                      <option value="focus">Focar neste ramo</option>
+                      <option value="search">Localizar tópico</option>
+                      <optgroup label="Exibir até o nível">
+                        {Array.from({ length: Math.max(...mapLevels(item).values()) }, (_, index) =>
+                          <option key={index} value={'depth:' + (index + 1)}>Nível {index + 1}</option>)}
+                      </optgroup>
                       <option value="copy">Copiar ramo</option>
                       <option value="duplicate" disabled={topic.id === item.rootId}>Duplicar ramo</option>
                       <option value="paste">Colar ramo como filho</option>
@@ -953,7 +1038,7 @@ export function Editor({
                           <option key={t.id} value={'child:' + t.id}>{t.label}</option>)}
                       </optgroup>}
                     </select>
-                    <button type="button" onClick={() => canvas.current?.fit(item)}>
+                    <button type="button" onClick={() => canvas.current?.fit(projected?.id === item.id ? projected : item)}>
                       Ajustar este mapa à tela
                     </button>
                   </div>

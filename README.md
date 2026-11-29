@@ -27,6 +27,10 @@ Arraste a raiz para mover o mapa inteiro. Para mover um ramo com seus descendent
 
 Com o foco num tópico abaixo da raiz, **Ctrl+C** copia o ramo e **Ctrl+D** duplica ao lado do original. **Ctrl+V** cola como filho do tópico selecionado, ou cria um mapa em um quadro sem mapa selecionado. Entre quadros na mesma janela, **Colar ramo como filho** também recupera a última cópia local. Criar, renomear e mover são ações de **Desfazer**. **Salvar** e **Exportar** incluem todo o mapa no arquivo `.wbs`.
 
+Para revelar o conteúdo durante a aula, clique no controle ao lado de um ramo ou pressione **Espaço** com o tópico em foco. O número no ramo recolhido indica quantos descendentes ele esconde. **Espaço + arraste** continua movendo a vista. Em **Operações do ramo**, escolha **Nível 2** para mostrar a raiz e os assuntos principais, ou **Focar neste ramo** para isolar um assunto.
+
+Use **Ctrl+F** no quadro para localizar um tópico por nome. Cada resultado mostra o caminho desde a raiz. **Esc** fecha a busca ou o foco e restaura o enquadramento e a seleção. O arquivo conserva todos os tópicos e a expansão que você escolheu para a aula.
+
 ### Recuperar uma aula interrompida
 
 Após um segundo de pausa na edição, o editor guarda um rascunho local com o quadro inteiro, as imagens e o enquadramento. Isso inclui o texto ainda aberto para digitação. **Rascunho recuperável às…** confirma que a gravação terminou. Uma falha aparece no editor com a opção **Tentar novamente**.
