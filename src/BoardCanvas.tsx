@@ -28,10 +28,13 @@ export type CanvasActions = {
   zoom(factor: number): void;
   images(files: File[]): Promise<void>;
   edit(): void;
-  focusTopic(mapId: string, topicId: string): void;
+  focusTopic(mapId: string, topicId: string, reveal?: boolean): void;
 };
 type Props = {
   board: Board;
+  projected?: MindMap;
+  focusMode: boolean;
+  onToggle(map: MindMap, id: string): void;
   current: () => Board;
   change: (b: Board) => void;
   onPendingChange: (pending: boolean) => void;
@@ -82,6 +85,7 @@ export function BoardCanvas(p: Props) {
   const [view, setView] = useState({ w: 1000, h: 600 });
   const gesture = useRef<Gesture | null>(null),
     touches = useRef(new Map<number, Point>());
+  const spaceTap = useRef<{ mapId: string; id: string } | null>(null);
   const space = useRef(false),
     [moving, setMoving] = useState(false);
   const [draft, setDraftState] = useState<Board | null>(null),
@@ -393,17 +397,24 @@ export function BoardCanvas(p: Props) {
       }
       if (e.code === 'Space' && !editable(e.target) && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
+        if (!e.repeat && e.target instanceof Element && e.target.hasAttribute('data-topic') && p.selected)
+          spaceTap.current = { mapId: p.selected, id: e.target.getAttribute('data-topic')! };
         space.current = true;
         setMoving(true);
       }
     };
     const up = (e: KeyboardEvent) => {
       if (e.code === 'Space') {
+        const tap = spaceTap.current;
+        spaceTap.current = null;
+        const map = tap && p.current().items.find(i => i.id === tap.mapId);
+        if (tap && map?.kind === 'mind-map' && !p.present) p.onToggle(map, tap.id);
         space.current = false;
         setMoving(false);
       }
     };
     const blur = () => {
+      spaceTap.current = null;
       space.current = false;
       touches.current.clear();
       resetGesture();
@@ -462,6 +473,7 @@ export function BoardCanvas(p: Props) {
     }
   }
   function pointerDown(e: ReactPointerEvent<SVGSVGElement>) {
+    spaceTap.current = null;
     if (e.button !== 0 && e.button !== 1) return;
     e.preventDefault();
     finishEdit();
@@ -491,6 +503,11 @@ export function BoardCanvas(p: Props) {
     if (p.present || space.current || e.button === 1 || p.tool === 'hand') {
       gesture.current = { type: 'pan', id: e.pointerId, at: pos, cam: camera.current };
       setMoving(true);
+      return;
+    }
+    const toggle = node.closest('[data-toggle-topic]')?.getAttribute('data-toggle-topic');
+    if (p.tool === 'select' && toggle && item?.kind === 'mind-map') {
+      p.onToggle(item, toggle);
       return;
     }
     if (node.hasAttribute('data-resize') && p.selected) {
@@ -662,7 +679,10 @@ export function BoardCanvas(p: Props) {
     if (cancelled) resetGesture();
     else finishGesture();
   }
-  const shown = draft ?? p.board,
+  const full = draft ?? p.board;
+  const shown = p.projected ? { ...full, items: p.focusMode ? [p.projected] :
+    full.items.map(i => i.id === p.projected!.id ? p.projected! : i) } : full;
+  const
     selected = shown.items.find((i) => i.id === (source ?? p.selected));
   const box =
     !p.present && selected && (p.tool === 'select' || source)
@@ -692,7 +712,7 @@ export function BoardCanvas(p: Props) {
     >
       <span id="mind-map-keyboard-help" className="visually-hidden">
         Setas percorrem tópicos. Tab cria um filho. Enter cria um irmão, e Shift mais Enter cria acima.
-        F2 renomeia o tópico. Escape volta às ferramentas.
+        Espaço expande ou recolhe o ramo. F2 renomeia o tópico. Escape volta às ferramentas.
       </span>
       {drop && <div className="branch-drop" role="status" style={{ left: drop.rect.left,
         top: drop.placement === 'below' ? drop.rect.bottom : drop.rect.top,
@@ -723,9 +743,17 @@ export function BoardCanvas(p: Props) {
         onPointerLeave={() => {
           pointer.current = null;
         }}
+        onClick={(e) => {
+          if (e.detail !== 0 || p.present || !(e.target instanceof Element)) return;
+          const toggle = e.target.closest('[data-toggle-topic]');
+          const mapId = toggle?.closest('[data-item]')?.getAttribute('data-item');
+          const map = p.current().items.find(i => i.id === mapId);
+          if (map?.kind === 'mind-map' && toggle) p.onToggle(map, toggle.getAttribute('data-toggle-topic')!);
+        }}
         onDoubleClick={(e) => {
           if (p.present || p.tool !== 'select') return;
           const hit = document.elementFromPoint(e.clientX, e.clientY);
+          if (hit?.closest('[data-toggle-topic]')) return;
           const id = hit?.closest('[data-item]')?.getAttribute('data-item');
           const i = p.current().items.find((i) => i.id === id);
           if (i?.kind === 'text' || i?.kind === 'shape') begin(i);

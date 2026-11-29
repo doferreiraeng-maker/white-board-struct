@@ -45,6 +45,13 @@ function MindMapGlyph({ map, activeTopic, interactive }: {
 }) {
   const { nodes, links } = layoutMindMap(map);
   const children = mindMapChildren(map);
+  const counts = new Map<string, number>();
+  function count(id: string): number {
+    const total = (children.get(id) ?? []).reduce((n, child) => n + 1 + count(child.id), 0);
+    counts.set(id, total);
+    return total;
+  }
+  count(map.rootId);
   return (
     <g
       data-item={map.id} data-kind="mind-map" transform={`translate(${map.x} ${map.y})`}
@@ -70,6 +77,8 @@ function MindMapGlyph({ map, activeTopic, interactive }: {
             role={interactive ? 'treeitem' : 'img'}
             aria-label={topic.label}
             tabIndex={interactive ? (topic.id === (activeTopic ?? map.rootId) ? 0 : -1) : undefined}
+            aria-expanded={interactive && children.has(topic.id) ? !topic.collapsed : undefined}
+            aria-description={topic.collapsed ? `${counts.get(topic.id)} descendentes ocultos` : undefined}
             aria-level={interactive ? level : undefined}
             aria-selected={interactive ? active : undefined}
             aria-posinset={interactive ? (siblings?.findIndex(sibling => sibling.id === topic.id) ?? 0) + 1 : undefined}
@@ -94,6 +103,15 @@ function MindMapGlyph({ map, activeTopic, interactive }: {
                 <tspan key={n} x={w / 2} y={topicBaseline(h, lines.length, n)}>{line}</tspan>
               ))}
             </text>
+            {interactive && children.has(topic.id) && (
+              <g data-toggle-topic={topic.id} role="button"
+                aria-label={topic.collapsed ? `Expandir ${topic.label}, ${counts.get(topic.id)} descendentes ocultos` : `Recolher ${topic.label}`}
+                aria-expanded={!topic.collapsed} style={{ cursor: 'pointer' }}
+                transform={`translate(${x + w <= 0 ? -32 : w} ${h / 2 - 10})`}>
+                <rect width="32" height="20" rx="8" fill="#eef0ff" stroke={mapLink} />
+                <text x="16" y="14" textAnchor="middle" fontSize="12">{topic.collapsed ? '+' + counts.get(topic.id) : '−'}</text>
+              </g>
+            )}
           </g>
         );
       })}

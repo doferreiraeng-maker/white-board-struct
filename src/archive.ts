@@ -34,6 +34,7 @@ const color = (v: unknown) => typeof v === 'string' && /^#[a-f\d]{6}$/i.test(v);
 const positive = (v: unknown, max: number) => number(v) && v > 0 && v <= max;
 function isTopic(v: unknown): v is MindMapTopic {
   return object(v) && id(v.id) && (v.parentId === null || id(v.parentId)) &&
+    (v.collapsed === undefined || typeof v.collapsed === 'boolean') &&
     (v.side === undefined || v.side === 'right' || v.side === 'left') &&
     string(v.label, MAX_MIND_MAP_LABEL) && !!v.label.trim();
 }

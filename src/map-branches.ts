@@ -1,4 +1,4 @@
-import { MAX_MIND_MAP_TOPICS, mindMapChildren, uid, withBranchSides } from './model.ts';
+import { MAX_MIND_MAP_TOPICS, mindMapChildren, revealTopic, uid, withBranchSides } from './model.ts';
 import type { MindMap, MindMapTopic } from './model.ts';
 
 export type Placement = 'child' | 'above' | 'below';
@@ -20,10 +20,10 @@ export function moveBranch(map: MindMap, id: string, targetId: string, placement
   const topics = map.topics.filter(t => t !== source);
   const index = placement === 'child' ? topics.length : topics.indexOf(target) + Number(placement === 'below');
   const side = parentId === map.rootId ? target.side ?? source.side : undefined;
-  const moved: MindMapTopic = { id, label: source.label, parentId };
+  const moved: MindMapTopic = { id, label: source.label, parentId, ...(source.collapsed && { collapsed: true }) };
   if (side) moved.side = side;
   topics.splice(index, 0, moved);
-  return withBranchSides({ ...map, topics });
+  return revealTopic(withBranchSides({ ...map, topics }), id);
 }
 
 export function commandTarget(map: MindMap, id: string, command: BranchCommand) {
@@ -48,7 +48,7 @@ export function branchMaps(map: MindMap, selected: ReadonlySet<string>): MindMap
   }).map(root => {
     const ids = descendants(map, root.id);
     return withBranchSides({ ...map, id: uid(), rootId: root.id, topics: map.topics.filter(t => ids.has(t.id))
-      .map(t => t === root ? { id: t.id, label: t.label, parentId: null } : t) });
+      .map(t => t === root ? { id: t.id, label: t.label, parentId: null, ...(t.collapsed && { collapsed: true }) } : t) });
   });
 }
 
@@ -57,7 +57,7 @@ export function graftBranch(map: MindMap, parentId: string, branch: MindMap) {
     throw new Error('O destino é inválido ou o mapa excederia o limite de tópicos.');
   const ids = new Map(branch.topics.map(t => [t.id, uid()]));
   const topics = branch.topics.map(t => ({
-    id: ids.get(t.id)!, label: t.label, parentId: t.parentId === null ? parentId : ids.get(t.parentId)!,
+    id: ids.get(t.id)!, label: t.label, ...(t.collapsed && { collapsed: true }), parentId: t.parentId === null ? parentId : ids.get(t.parentId)!,
   }));
-  return { map: withBranchSides({ ...map, topics: [...map.topics, ...topics] }), id: ids.get(branch.rootId)! };
+  return { map: revealTopic(withBranchSides({ ...map, topics: [...map.topics, ...topics] }), ids.get(branch.rootId)!), id: ids.get(branch.rootId)! };
 }

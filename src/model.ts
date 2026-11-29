@@ -22,7 +22,7 @@ export type Figure = Bounds & {
 export type Picture = Bounds & { id: string; kind: 'image'; asset: string; alt: string };
 export type Edge = { id: string; kind: 'edge'; from: string; to: string; color: string };
 type BranchSide = 'left' | 'right';
-export type MindMapTopic = { id: string; parentId: string | null; label: string; side?: BranchSide };
+export type MindMapTopic = { id: string; parentId: string | null; label: string; collapsed?: boolean; side?: BranchSide };
 export type MindMap = Point & {
   id: string;
   kind: 'mind-map';
@@ -85,6 +85,14 @@ export function withBranchSides(map: MindMap): MindMap {
   });
   return changed ? { ...map, topics } : map;
 }
+export function revealTopic(map: MindMap, id: string): MindMap {
+  const topics = new Map(map.topics.map(t => [t.id, t]));
+  const open = new Set<string>();
+  for (let t = topics.get(id); t?.parentId; t = topics.get(t.parentId)) {
+    if (topics.get(t.parentId)?.collapsed) open.add(t.parentId);
+  }
+  return open.size ? { ...map, topics: map.topics.map(t => open.has(t.id) ? { ...t, collapsed: undefined } : t) } : map;
+}
 export function appendMindMapTopic(map: MindMap, topic: MindMapTopic): MindMap {
   if (
     !topic.label.trim() || topic.label.length > MAX_MIND_MAP_LABEL ||
@@ -92,7 +100,7 @@ export function appendMindMapTopic(map: MindMap, topic: MindMapTopic): MindMap {
     !map.topics.some((existing) => existing.id === topic.parentId) ||
     map.topics.some((existing) => existing.id === topic.id)
   ) return map;
-  return withBranchSides({ ...map, topics: [...map.topics, topic] });
+  return revealTopic(withBranchSides({ ...map, topics: [...map.topics, topic] }), topic.id);
 }
 export function insertMindMapSibling(
   map: MindMap, referenceId: string, topic: Pick<MindMapTopic, 'id' | 'label'>, placement: 'above' | 'below',
@@ -145,6 +153,7 @@ export function layoutMindMap(map: MindMap): MapLayout {
   const cached = mapLayouts.get(map.topics);
   if (cached?.rootId === map.rootId) return cached.layout;
   const children = mindMapChildren(withBranchSides(map));
+  for (const topic of map.topics) if (topic.collapsed) children.delete(topic.id);
   const root = map.topics.find(topic => topic.id === map.rootId)!;
   const sizes = new Map(map.topics.map(topic => [topic.id, measureTopic(topic.label)]));
   const heights = new Map<string, number>();
