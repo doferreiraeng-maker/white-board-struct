@@ -1,5 +1,5 @@
-import { MAX_MIND_MAP_TOPICS, effectiveLayout, mindMapChildren, revealTopic, uid, withBranchSides } from './model.ts';
-import type { MindMap, MindMapTopic } from './model.ts';
+import { MAX_MIND_MAP_TOPICS, effectiveLayout, layoutMindMap, mindMapChildren, revealTopic, uid, withBranchSides } from './model.ts';
+import type { MindMap, MindMapTopic, Point } from './model.ts';
 
 export type Placement = 'child' | 'above' | 'below';
 export type BranchCommand = 'up' | 'down' | 'promote' | 'demote';
@@ -20,7 +20,7 @@ export function moveBranch(map: MindMap, id: string, targetId: string, placement
   const topics = map.topics.filter(t => t !== source);
   const index = placement === 'child' ? topics.length : topics.indexOf(target) + Number(placement === 'below');
   const side = parentId === map.rootId ? target.side ?? source.side : undefined;
-  const moved: MindMapTopic = { id, label: source.label, parentId, ...(source.layoutMode && { layoutMode: source.layoutMode }), ...(source.collapsed && { collapsed: true }) };
+  const moved: MindMapTopic = { id, label: source.label, parentId, ...(source.pin && { pin: source.pin }), ...(source.layoutMode && { layoutMode: source.layoutMode }), ...(source.collapsed && { collapsed: true }) };
   if (side) moved.side = side;
   topics.splice(index, 0, moved);
   return revealTopic(withBranchSides({ ...map, topics }), id);
@@ -37,6 +37,16 @@ export function commandTarget(map: MindMap, id: string, command: BranchCommand) 
   if (target) return { id: target.id, placement: (command === 'demote' ? 'child' : command === 'up' ? 'above' : 'below') as Placement };
 }
 
+export function topicCenter(map: MindMap, id: string): Point {
+  const node = layoutMindMap(revealTopic(map, id)).nodes.find(n => n.topic.id === id);
+  if (!node) throw new Error('Tópico indisponível.');
+  return { x: node.x + node.w / 2, y: node.y + node.h / 2 };
+}
+
+export function translatePin(topic: MindMapTopic, dx: number, dy: number): MindMapTopic {
+  return topic.pin ? { ...topic, pin: { x: topic.pin.x + dx, y: topic.pin.y + dy } } : topic;
+}
+
 // A subtree uses the ordinary portable map format. Only its root loses its external parent.
 export function branchMaps(map: MindMap, selected: ReadonlySet<string>): MindMap[] {
   const parents = new Map(map.topics.map(t => [t.id, t.parentId]));
@@ -47,8 +57,9 @@ export function branchMaps(map: MindMap, selected: ReadonlySet<string>): MindMap
     return true;
   }).map(root => {
     const ids = descendants(map, root.id);
+    const origin = topicCenter(map, root.id);
     return withBranchSides({ ...map, id: uid(), layoutMode: effectiveLayout(map, root.id), rootId: root.id, topics: map.topics.filter(t => ids.has(t.id))
-      .map(t => t === root ? { id: t.id, label: t.label, parentId: null, ...(t.collapsed && { collapsed: true }) } : t) });
+      .map(t => t === root ? { id: t.id, label: t.label, parentId: null, ...(t.collapsed && { collapsed: true }) } : translatePin(t, -origin.x, -origin.y)) });
   });
 }
 
@@ -61,5 +72,9 @@ export function graftBranch(map: MindMap, parentId: string, branch: MindMap) {
     ...(t.layoutMode && { layoutMode: t.layoutMode }),
     ...(t.id === branch.rootId && branch.layoutMode && branch.layoutMode !== 'radial' && { layoutMode: branch.layoutMode }), ...(t.collapsed && { collapsed: true }), parentId: t.parentId === null ? parentId : ids.get(t.parentId)!,
   }));
-  return { map: revealTopic(withBranchSides({ ...map, topics: [...map.topics, ...topics] }), ids.get(branch.rootId)!), id: ids.get(branch.rootId)! };
+  const id = ids.get(branch.rootId)!;
+  const next = revealTopic(withBranchSides({ ...map, topics: [...map.topics, ...topics] }), id);
+  const origin = topicCenter(next, id);
+  const pins = new Map<string, Point>(branch.topics.filter(t => t.pin).map(t => [ids.get(t.id)!, translatePin(t, origin.x, origin.y).pin!]));
+  return { map: pins.size ? { ...next, topics: next.topics.map(t => pins.has(t.id) ? { ...t, pin: pins.get(t.id) } : t) } : next, id };
 }

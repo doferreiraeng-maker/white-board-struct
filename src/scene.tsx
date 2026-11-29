@@ -59,8 +59,8 @@ function MindMapGlyph({ map, activeTopic, interactive }: {
       aria-label={interactive ? `Mapa mental: ${nodes[0].topic.label}` : undefined}
       aria-describedby={interactive ? 'mind-map-keyboard-help' : undefined}
     >
-      {links.map(({ id, path }) => (
-        <g key={id} fill="none">
+      {links.map(({ id, path, offset }) => (
+        <g key={id} fill="none" transform={offset ? `translate(${offset.x} ${offset.y})` : undefined}>
           <path d={path} stroke="transparent" strokeWidth="14" />
           <path d={path} stroke={mapLink} strokeWidth="2.5" />
         </g>
@@ -266,7 +266,12 @@ function drawMindMap(ctx: CanvasRenderingContext2D, map: MindMap) {
   const { nodes, links } = layoutMindMap(map);
   ctx.strokeStyle = mapLink;
   ctx.lineWidth = 2.5;
-  for (const { path } of links) ctx.stroke(new Path2D(path));
+  for (const { path, offset } of links) {
+    ctx.save();
+    if (offset) ctx.translate(offset.x, offset.y);
+    ctx.stroke(new Path2D(path));
+    ctx.restore();
+  }
   for (const { topic, x, y, w, h, lines } of nodes) {
     const root = topic.id === map.rootId;
     ctx.beginPath();
