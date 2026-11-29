@@ -12,6 +12,14 @@ import urllib.request
 from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
+from clipboard_smoke import check_selection_clipboard
+from groups_smoke import check_groups_and_locks, check_locked_map
+from outline_smoke import check_outline
+from png_smoke import check_png_export
+from scenes_smoke import check_scene_previews, check_scenes
+from activation_smoke import check_activation_queue
+from conflicts_smoke import check_file_conflicts, check_folder_conflicts
+from mind_map_smoke import check_branch_placement, check_layout_modes, check_visibility, check_branch_moves, check_mind_map, check_mind_map_keyboard, check_mind_map_touch
 from recovery_smoke import check_recovery, check_recovery_folders
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -107,6 +115,7 @@ def run(browser, url, output):
     expect(page.get_by_text("Salvo na pasta", exact=True)).to_be_visible()
     with page.expect_download() as download:
         button(page, "Exportar").click()
+        button(page, "Exportar .wbs").click()
     package = output / download.value.suggested_filename
     download.value.save_as(package)
     with ZipFile(package) as z:
@@ -387,6 +396,7 @@ def check_legacy_board(browser, url, output):
         card.click()
         with page.expect_download() as download:
             button(page, "Exportar").click()
+            button(page, "Exportar .wbs").click()
         transferred = output / "revisao-portatil.wbs"
         download.value.save_as(transferred)
     with ZipFile(transferred) as package:
@@ -465,14 +475,31 @@ def main():
         with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
             browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None, args=["--no-sandbox", "--disable-dev-shm-usage"])
             run(browser, url, Path(tmp))
+            check_selection_clipboard(browser, url)
+            check_groups_and_locks(browser, url)
+            check_locked_map(browser, url)
             check_history(browser, url)
             check_recovery(browser, url, PNG)
             check_recovery_folders(browser, url, ROOT / "tests" / "fixtures" / "whiteboardstruct-0.1.0.wbs")
             check_legacy_board(browser, url, Path(tmp))
+            check_mind_map(browser, url, Path(tmp))
+            check_mind_map_keyboard(browser, url, Path(tmp))
+            check_mind_map_touch(browser, url)
+            check_branch_moves(browser, url)
+            check_visibility(browser, url)
+            check_layout_modes(browser, url)
+            check_branch_placement(browser, url, Path(tmp))
+            check_outline(browser, url, Path(tmp))
+            check_png_export(browser, url, Path(tmp))
+            check_scenes(browser, url, Path(tmp))
+            check_scene_previews(browser, url)
             check_workspace_switching(browser, url)
+            check_activation_queue(browser, url, ROOT / "tests" / "fixtures" / "whiteboardstruct-0.1.0.wbs")
+            check_file_conflicts(browser, url)
+            check_folder_conflicts(browser, url)
             check_touch_viewport(browser, url)
             browser.close()
-        print("Editor, histórico, recuperação, biblioteca, clipboard e portabilidade verificados.")
+        print("Editor, histórico, recuperação, conflitos, biblioteca, clipboard, grupos, bloqueio e portabilidade verificados.")
     finally:
         server.terminate()
         server.wait(timeout=10)

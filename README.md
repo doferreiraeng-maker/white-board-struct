@@ -8,31 +8,85 @@ Quadro branco infinito do OpenStruct para aulas, reuniões e apresentações. A 
 2. Clique em **Novo quadro**, abra um quadro salvo ou use o modelo editável **Roteiro de aula**. Clique no título para renomear.
 3. Desenhe com a caneta e o marca-texto. Escolha uma cor da paleta ou uma cor personalizada, ajuste o traço e use a borracha para apagar objetos. Clique com a ferramenta Texto para escrever. Um duplo clique na seleção permite editar textos e rótulos.
 4. Em **Fluxograma**, escolha Processo, Decisão ou Início / fim e clique no quadro. Para ligar duas formas, escolha **Conectar** e clique na origem e no destino. A seta acompanha as formas quando são movidas.
-5. Use **Inserir imagem**, arraste um arquivo para o quadro ou cole uma imagem com **Ctrl+V**. Clique para selecionar um objeto, arraste uma área vazia para selecionar vários, ou use **Shift+clique** para alternar objetos. O botão **Laço de seleção** seleciona objetos contornados pelo gesto; a seleção permite mover e excluir grupos. Imagens e formas selecionadas individualmente podem ser redimensionadas pela alça inferior direita.
-6. Clique em **Salvar**. O quadro aparece na biblioteca da pasta selecionada. **Exportar** grava uma cópia portátil. Na outra máquina, use **Abrir arquivo** e **Salvar** para incluí-la na biblioteca de destino.
+5. Use **Inserir imagem**, arraste um arquivo para o quadro ou cole uma imagem com **Ctrl+V**. Clique para selecionar objetos, arraste uma área vazia para seleção retangular, use **Shift+clique** para alternar objetos ou ative **Laço de seleção**. A tecla lateral da caneta também inicia o laço temporariamente. Grupos selecionados podem ser movidos e excluídos juntos; imagens e formas isoladas podem ser redimensionadas pela alça inferior direita.
+6. Clique em **Salvar**. O quadro aparece na biblioteca da pasta selecionada. **Exportar → Quadro editável (.wbs)** grava uma cópia portátil. Na outra máquina, use **Abrir arquivo** e **Salvar** para incluí-la na biblioteca de destino.
 
 A roda do mouse aplica zoom sobre o cursor. A mão, a tecla Espaço com arraste ou o botão do meio deslocam a vista. Em telas de toque, dois dedos movem a vista e ajustam o zoom. O modo **Apresentar** amplia a área visível e oculta as ferramentas de edição.
 
 Cada traço, arraste, passagem da borracha ou edição de texto concluída ocupa um passo em **Desfazer**. **Esc** cancela a edição em andamento. Ao voltar ao conteúdo da última gravação, o indicador volta a **Salvo na pasta**. Você pode navegar e sair do quadro livremente. Para reabri-lo com o novo enquadramento, clique em **Salvar** depois de ajustar a vista.
 
+### Organizar um roteiro com cenas
+
+Enquadre um trecho do quadro, abra **Cenas** junto aos controles de zoom e clique em **Capturar vista atual**. Dê um nome ao trecho, como **Enunciado**, **Resolução** ou **Revisão**. Clique no nome da cena para voltar à região salva, mesmo em uma janela de outra proporção.
+
+Na lista, use os controles de subir, descer, renomear e excluir. Com o foco no nome de uma cena, **Alt+↑** e **Alt+↓** também mudam a ordem. Essas edições podem ser desfeitas. As cenas não agrupam nem movem objetos, e excluí-las não apaga o conteúdo. **Salvar** e a exportação **Quadro editável (.wbs)** incluem todo o roteiro.
+
+As miniaturas mostram o mesmo recorte usado na exportação PNG, mesmo com a câmera em outra região. Elas são montadas conforme você percorre a lista e refletem as alterações do quadro. As imagens das miniaturas não são gravadas no .wbs.
+
+### Exportar ou copiar uma imagem
+
+Abra **Exportar → Imagem PNG (.png)**. Em **Alcance**, escolha o quadro inteiro, a seleção atual ou uma das cenas salvas. Uma cena usa o retângulo que você registrou, independentemente do zoom e da posição atuais do quadro. Ela começa sem margem. Se você acrescentar margem, ela só recebe o fundo escolhido, sem trazer elementos de fora da cena.
+
+Escolha escala de 1× ou 2× e o fundo. **Transparente** também remove os pontos da grade. As dimensões aparecem antes de salvar. Se a região for muito grande para a escala pedida, o diálogo oferece uma escala reduzida.
+
+**Copiar como imagem** usa as mesmas opções de **Salvar PNG**, para colar a resolução em slides ou mensagens. Se a área de transferência não aceitar imagens, salve o arquivo pelo mesmo diálogo. **Ctrl+C** no quadro continua copiando objetos editáveis.
+
+### Agrupar e bloquear objetos
+
+Com a ferramenta Selecionar, use **Shift+clique** para acrescentar ou retirar objetos da seleção, ou **Ctrl+A** para selecionar todo o quadro. **Agrupar** (Ctrl+G) reúne a seleção em um grupo. Um clique em qualquer membro seleciona o grupo inteiro, que se move pelo arraste ou pelas setas. **Desagrupar** (Ctrl+Shift+G) devolve os objetos às mesmas posições. Os grupos têm um único nível: agrupar uma seleção que já contém um grupo forma um novo grupo com todos os membros. Os objetos conservam seus IDs, e as setas continuam ligadas às formas de dentro e de fora do grupo. A borracha apaga apenas o objeto tocado. O grupo se desfaz quando resta um único membro.
+
+**Bloquear** (Ctrl+Shift+L) protege o objeto selecionado ou o grupo inteiro. Um objeto bloqueado permanece no lugar ao desenhar, apagar ou usar atalhos: a borracha, a exclusão, o recorte, as setas, o arraste, o redimensionamento e a edição de texto, cor ou traço não o alteram. Arrastar sobre ele desloca a vista, como o fundo do quadro. Uma seta entre duas formas bloqueadas também fica protegida. Um cadeado identifica cada objeto bloqueado. Clique no objeto ou no cadeado e use **Desbloquear** na barra da seleção, ou Ctrl+Shift+L. Copiar e duplicar funcionam com objetos bloqueados: a cópia mantém o bloqueio e forma um novo grupo. Agrupar, desagrupar, bloquear e desbloquear ocupam um passo em **Desfazer**.
+
+### Criar um mapa mental
+
+Escolha **Mapa mental** (G), clique onde deseja posicionar o tema central e dê um nome a ele. Selecione um tópico e clique em **Adicionar ramo** para criar um filho. Os ramos criados na raiz se distribuem pelos dois lados. Os irmãos inseridos acima ou abaixo ficam no lado do tópico selecionado. As caixas se ajustam ao texto e reservam espaço para os descendentes. Use **Ajustar este mapa à tela** para enquadrar o mapa selecionado. O arquivo `.wbs` conserva os lados, a ordem e o enquadramento.
+
+Com o foco em um tópico, use **Tab** para criar um filho, **Enter** para inserir um irmão abaixo e **Shift+Enter** para inserir acima. Na raiz, os comandos de irmão criam um ramo no primeiro nível. As setas percorrem os tópicos pela posição no quadro. **Esc** volta à ferramenta Selecionar e **Shift+Tab** volta ao controle anterior.
+
+Use **Renomear tópico**, **F2** ou um duplo clique para editar o nome. No campo de título, **Enter** confirma, **Shift+Enter** quebra a linha e **Esc** cancela. Os comandos de criação e renomeação também ficam na barra do tópico selecionado para mouse ou toque.
+
+Arraste a raiz para mover o mapa inteiro. Para mover um ramo com seus descendentes, solte-o no centro de outro tópico para torná-lo filho, ou na faixa superior ou inferior para posicioná-lo entre os irmãos. A prévia indica o destino. Pelo teclado, use o menu **Operações do ramo** para mover acima ou abaixo, promover, rebaixar ou escolher outro pai. Com o tópico em foco, **Alt+↑/↓** reordena e **Alt+←/→** promove ou rebaixa.
+
+Com o foco num tópico abaixo da raiz, **Ctrl+C** copia o ramo e **Ctrl+D** duplica ao lado do original. **Ctrl+V** cola como filho do tópico selecionado, ou cria um mapa em um quadro sem mapa selecionado. Entre quadros na mesma janela, **Colar ramo como filho** também recupera a última cópia local. Criar, renomear e mover são ações de **Desfazer**. **Salvar** e a exportação editável incluem todo o mapa no arquivo `.wbs`.
+
+Selecione um mapa e clique em **Tópicos** para editar a mesma hierarquia em lista. As setas percorrem as linhas visíveis. **Enter** cria uma linha e **Ctrl+Enter** cria um subtópico. **F2** renomeia. Use **Alt+↑/↓** para reordenar e **Alt+←/→** para promover ou rebaixar. **Voltar ao mapa** preserva o tópico selecionado e o estado dos ramos.
+
+Cole um roteiro de várias linhas com **Ctrl+V** fora de um campo de texto, ou use **Importar roteiro** na lista. Cada linha vira um tópico. Uma tabulação ou um grupo de espaços indica um nível, e linhas em branco são ignoradas. Ajuste o texto ou a largura do recuo na prévia se houver um salto de nível. Com um tópico selecionado, o roteiro entra como subtópicos dele. Sem mapa selecionado, é criado um mapa com o título informado. Uma linha colada em um mapa vira um único subtópico. Dentro de um título em edição, a colagem preenche o campo normalmente. **Desfazer** remove a importação em um passo.
+
+Em **Disposição do mapa**, escolha **Mapa radial**, **Organograma** ou **Lista vertical**. Para mostrar, por exemplo, uma sequência de tarefas dentro de um organograma, selecione o tópico responsável e escolha **Lista vertical** na seção do ramo. **Herdar disposição** devolve o ramo à organização do pai. Cada mudança pode ser desfeita e fica salva no arquivo da aula.
+
+Em **Operações do ramo**, **Destacar ramo** cria outro mapa no quadro com o tópico e seus descendentes. Selecione a raiz desse mapa e use **Anexar a um tópico** para escolher o novo pai e a ordem entre seus filhos. Para manter um ramo ao lado de uma figura sem perder a ligação com o pai, use **Fixar posição** e clique na prévia ou informe as coordenadas em relação à raiz. **Voltar ao layout automático** libera essa posição. Confira a prévia antes de aplicar ou pressione Esc para cancelar.
+
+Para revelar o conteúdo durante a aula, clique no controle ao lado de um ramo ou pressione **Espaço** com o tópico em foco. O número no ramo recolhido indica quantos descendentes ele esconde. **Espaço + arraste** continua movendo a vista. Em **Operações do ramo**, escolha **Nível 2** para mostrar a raiz e os assuntos principais, ou **Focar neste ramo** para isolar um assunto.
+
+Use **Ctrl+F** no quadro para localizar um tópico por nome. Cada resultado mostra o caminho desde a raiz. **Esc** fecha a busca ou o foco e restaura o enquadramento e a seleção. O arquivo conserva todos os tópicos e a expansão que você escolheu para a aula.
+
 ### Recuperar uma aula interrompida
 
 Após um segundo de pausa na edição, o editor guarda um rascunho local com o quadro inteiro, as imagens e o enquadramento. Isso inclui o texto ainda aberto para digitação. **Rascunho recuperável às…** confirma que a gravação terminou. Uma falha aparece no editor com a opção **Tentar novamente**.
 
-Se o aplicativo fechar inesperadamente, abra a mesma biblioteca. Em **Rascunhos de recuperação**, confira o título e o horário e escolha **Restaurar** para retomar a aula. O rascunho continua disponível até você salvar o quadro ou descartar a edição. **Salvar** grava o arquivo da biblioteca. **Exportar** gera uma cópia portátil.
+Se o aplicativo fechar inesperadamente, abra a mesma biblioteca. Em **Rascunhos de recuperação**, confira o título e o horário e escolha **Restaurar** para retomar a aula. O rascunho continua disponível até você salvar o quadro ou descartar a edição. **Salvar** grava o arquivo da biblioteca. **Exportar → Quadro editável (.wbs)** gera uma cópia portátil.
 
 | Ação | Atalho |
 | --- | --- |
 | Selecionar / mover a vista | V / H |
 | Caneta / marca-texto / borracha | P / M / E |
-| Texto / fluxograma / imagem | T / F / I |
+| Texto / fluxograma / mapa mental / imagem | T / F / G / I |
 | Encerrar edição de texto | Ctrl+Enter ou clique fora do texto |
 | Mover objeto selecionado | Setas, ou Shift+setas para passos maiores |
+| Acrescentar ou retirar da seleção / selecionar tudo | Shift+clique / Ctrl+A |
+| Agrupar / desagrupar | Ctrl+G / Ctrl+Shift+G |
+| Bloquear ou desbloquear | Ctrl+Shift+L |
+| Copiar / recortar seleção | Ctrl+C / Ctrl+X |
+| Colar no quadro de destino / duplicar com deslocamento | Ctrl+V / Ctrl+D |
+| Colar a última seleção copiada nesta janela | Ctrl+Alt+V |
 | Excluir seleção | Delete |
 | Desfazer / refazer | Ctrl+Z / Ctrl+Shift+Z |
 | Salvar / exportar cópia | Ctrl+S / Ctrl+Shift+S |
 | Enquadrar os objetos / ajustar zoom | 0 / + e − |
 | Sair da apresentação | Esc |
+
+Para reutilizar conteúdo em outra aula, copie a seleção, abra a aula de destino e posicione o cursor sobre o quadro antes de colar. As imagens acompanham a cópia. Uma seta acompanha suas duas formas quando ambas são copiadas. Se o sistema bloquear o recorte, os originais permanecem no quadro. Use **Ctrl+Alt+V** para colar a cópia local em outra aula aberta na mesma janela.
 
 ## Arquivo portátil
 
@@ -40,13 +94,15 @@ Cada imagem pode ocupar até 24 MiB, com até 96 MiB de imagens por quadro.
 
 A extensão **.wbs** identifica um pacote ZIP versionado. O arquivo `board.json` guarda todos os objetos em coordenadas do quadro, o enquadramento, a grade e os vínculos do fluxograma. As imagens originais em PNG, JPEG, WebP ou GIF ficam em `assets/`. O registro compacto `card.json` permite listar título, quantidade de objetos e miniatura sem descompactar todas as imagens.
 
-O pacote inclui os elementos fora da região visível e preserva o zoom escolhido no momento da gravação. No desktop, a gravação usa um arquivo temporário na mesma pasta. Se o arquivo tiver sido alterado externamente desde a abertura, o editor oferece a exportação da versão em uso.
+O pacote inclui os elementos fora da região visível e preserva o zoom escolhido no momento da gravação. No desktop, a gravação usa um arquivo temporário na mesma pasta. Se outra janela salvar primeiro, escolha **Reabrir versão do disco** para abrir a versão mais recente e guardar suas edições em **Rascunhos de recuperação**, ou **Salvar cópia** para manter as duas versões na biblioteca. O nome da cópia recebe um sufixo numérico se já existir. Os salvamentos seguintes usam o arquivo escolhido.
+
+Se o arquivo for movido ou removido, salve o quadro com outro nome. Se a pasta perder a permissão de acesso ou o pendrive for desconectado, reconecte-o e tente salvar novamente, selecione outra pasta ou exporte o quadro. Você pode cancelar a escolha e continuar editando. Ao escolher outra pasta, a biblioteca muda depois que a cópia for gravada.
 
 Também é possível usar **Abrir arquivo** com uma aula em andamento. O editor valida o arquivo escolhido antes de oferecer a troca. Se a aula atual tiver alterações, você pode continuar editando, salvá-la ou descartá-la. Cada importação pode ser salva como uma cópia independente na biblioteca, com os mesmos IDs internos do documento de origem.
 
 ### Contrato do formato .wbs
 
-O formato de gravação é **v1**, o mesmo da versão 0.1.0 do aplicativo. O número em `board.json` identifica a estrutura dos dados e evolui independentemente da versão do aplicativo.
+Quadros sem mapas mentais nem cenas são gravados no formato **v1**, usado pela versão 0.1.0 do aplicativo. Quadros com mapas mas sem cenas usam o formato **v2**. Quadros com cenas usam **v3**. O número em `board.json` identifica a estrutura dos dados e evolui independentemente da versão do aplicativo.
 
 | Entrada do ZIP | Contrato da v1 |
 | --- | --- |
@@ -55,6 +111,12 @@ O formato de gravação é **v1**, o mesmo da versão 0.1.0 do aplicativo. O nú
 | `assets/<id>.<ext>` | Uma entrada por mídia usada. Dois objetos de imagem podem referenciar os mesmos bytes pelo campo `asset`. As extensões são `png`, `jpg`, `webp` e `gif`. |
 
 O leitor v1 aceita a ausência da grade (ligada), da câmera (centro em 0, 0 e zoom de 100%) e do catálogo de mídias (vazio). Uma referência de imagem exige a mídia correspondente. Arestas guardam os IDs das duas formas em `from` e `to`. IDs repetidos, relações sem destino ou valores inválidos impedem a abertura.
+
+A v2 mantém o envelope do pacote e acrescenta o objeto `mind-map` em `board.items`. O mapa contém `id`, `x` e `y` (centro do tema no quadro), `rootId` e `topics`. Cada tópico contém `id`, `label` e `parentId`. A raiz usa `parentId: null`. Os demais tópicos têm um pai do mesmo mapa e a ordem dos irmãos segue o vetor `topics`. Um mapa aceita até 500 tópicos com rótulos de até 72 caracteres. Mapas exigem um leitor v2. Quadros v1 reabrem com seus objetos e conexões originais.
+
+A v3 acrescenta `board.scenes`. Cada cena tem um `id` único no roteiro, um `title` de até 180 caracteres e um retângulo `rect` no quadro, com `x`, `y`, `w` e `h`. A ordem do vetor é a ordem do roteiro. As regiões podem se sobrepor e não contêm cópias nem referências a objetos do quadro. Quadros v1 e v2 abrem com a lista vazia. A versão v3 evita que um leitor antigo descarte o roteiro ao salvar a aula.
+
+Os objetos, exceto as setas, aceitam dois campos opcionais em todas as versões. `group` guarda o ID do grupo de um nível ao qual o objeto pertence. `locked: true` indica um objeto bloqueado. Um leitor que ignore esses campos abre a aula com todo o conteúdo. Por isso, eles não exigem uma nova versão do formato.
 
 Um campo opcional pode permanecer na v1 quando tiver um valor padrão e puder ser ignorado por um leitor anterior sem perder conteúdo da aula. Um novo tipo de objeto, uma mudança de significado ou um vínculo que um leitor anterior perderia exige uma nova versão. Ao introduzi-la, mantenha o normalizador da versão anterior e teste a migração com os arquivos históricos. O leitor verifica a versão antes de carregar as imagens.
 
@@ -73,6 +135,21 @@ Para criar um instalador na plataforma correspondente, execute `npm run desktop:
 
 Para usar a versão web, execute `npm run dev` e abra o endereço exibido. A opção **Neste navegador** mantém os quadros em IndexedDB, vinculados ao perfil e ao endereço do aplicativo. Navegadores com seletor de diretório também permitem escolher uma pasta física. A exportação e a abertura de arquivos funcionam nos dois modos.
 
+## Abrir uma aula pelo gerenciador de arquivos
+
+O instalador do Windows registra a extensão `.wbs`. No Explorador, dê dois cliques na aula. Se o Windows pedir um aplicativo, escolha **WhiteboardStruct**.
+
+No Linux, guarde o AppImage em uma pasta permanente, torne-o executável e registre-o uma vez para o seu usuário. O comando abaixo usa os utilitários de integração do desktop (`shared-mime-info`, `desktop-file-utils` e `xdg-utils`). Ajuste o caminho para o nome do pacote baixado.
+
+```sh
+chmod +x "/caminho/WhiteboardStruct.AppImage"
+"/caminho/WhiteboardStruct.AppImage" --integrar
+```
+
+Se mover o AppImage, execute novamente `--integrar` no novo caminho. Ao abrir uma aula pelo gerenciador, confirme a pasta da biblioteca se o aplicativo estiver iniciando. Um arquivo dessa pasta abre para edição no lugar. Um arquivo de fora abre como aula importada, e **Salvar** cria uma cópia na biblioteca.
+
+Com o editor aberto, a aula chega à janela usada por último. Se houver edições pendentes, escolha **Salvar e abrir**, **Descartar** ou **Continuar editando**. Um arquivo ausente, danificado ou de uma versão mais recente abre um aviso com o motivo. Feche o aviso para retomar a aula ou a biblioteca. Para trabalhar em duas janelas, abra o aplicativo novamente pelo menu, sem selecionar um arquivo.
+
 ## Verificar
 
 ```sh
@@ -81,7 +158,7 @@ npm run build
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 ```
 
-O teste de interface percorre desenho, edição, fluxograma, colagem pelo clipboard, gravação, listagem e abertura do arquivo em um segundo perfil sem acesso ao armazenamento do primeiro. Para executar com a versão web compilada, use os comandos abaixo.
+O teste de interface percorre desenho, edição, fluxograma, colagem pelo clipboard, grupos, bloqueio, gravação, listagem e abertura do arquivo em um segundo perfil sem acesso ao armazenamento do primeiro. Para executar com a versão web compilada, use os comandos abaixo.
 
 ```sh
 python -m pip install playwright

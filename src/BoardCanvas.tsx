@@ -1,19 +1,19 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { Ref, PointerEvent as ReactPointerEvent } from 'react';
-import {
-  bounds,
-  edges,
-  fit,
-  removeItems,
-  selectLasso,
-  selectRectangle,
-  uid,
-  world,
-  zoomAt,
-} from './model';
-import type { Board, Camera, Caption, Figure, Ink, Item, Point, ShapeKind, Tool } from './model';
+import { Lock } from 'lucide-react';
+import { minMapFitZoom, bounds, edges, fit, removeItems, selectLasso, selectRectangle, uid, world, zoomAt } from './model';
+import { captureView, frameScene } from './board-scenes';
+import type { Board, Bounds, Camera, Caption, Figure, Ink, Item, MindMap, Picture, Point, ShapeKind, Tool } from './model';
+import { moveItems, protectedIds, unlockedIds, withGroups } from './groups';
 import { checkImageCapacity } from './archive';
-import { imageAsset, Scene } from './scene';
+import { boardGrid, boardPaper, imageAsset, Scene } from './scene';
+import { branchMaps, descendants, graftBranch, moveBranch } from './map-branches';
+import type { Placement } from './map-branches';
+import { clipboardText, pasteSelection, readClipboardText } from './selection-clipboard';
+import { useSelectionClipboard } from './use-selection-clipboard';
+
+const branchPrefix = 'WhiteboardStruct/branch-v1:';
+let localBranch = '';
 
 export const shapeNames: Record<ShapeKind, string> = {
   process: 'Processo',
@@ -26,13 +26,21 @@ export type CanvasActions = {
   cancel(): void;
   hasPending(): boolean;
   snapshot(): Board;
-  fit(): void;
+  branchAction(action: 'copy' | 'paste' | 'duplicate'): void;
+  fit(map?: MindMap): void;
+  captureView(): Bounds | undefined;
+  frameScene(rect: Bounds): void;
   zoom(factor: number): void;
   images(files: File[]): Promise<void>;
   edit(): void;
+  duplicate(): void;
+  focusTopic(mapId: string, topicId: string, reveal?: boolean): void;
 };
 type Props = {
   board: Board;
+  projected?: MindMap;
+  focusMode: boolean;
+  onToggle(map: MindMap, id: string): void;
   current: () => Board;
   change: (b: Board) => void;
   onPendingChange: (pending: boolean) => void;
@@ -41,12 +49,18 @@ type Props = {
   onCamera: (v: Camera) => void;
   tool: Tool;
   setTool: (v: Tool) => void;
-  brush: Brush;
-  selected: string | null;
-  selectedIds: string[];
-  select: (v: string | null) => void;
-  selectMany: (ids: string[]) => void;
   lasso: boolean;
+  brush: Brush;
+  selected: string[];
+  topicId?: string;
+  // Selecting an object selects its whole group.
+  select: (v: string | null, topicId?: string) => void;
+  selectMany: (ids: string[]) => void;
+  toggle: (id: string) => void;
+  onCreateMap: (at: Point) => void;
+  onPasteOutline: (text: string, at: Point) => boolean;
+  outlineFocus?: (mapId: string, topicId: string) => void;
+  onRenameTopic: (map: MindMap, topicId: string) => void;
   present: boolean;
   notice: (s: string) => void;
   api: Ref<CanvasActions>;
@@ -55,23 +69,41 @@ type Gesture =
   | { type: 'pan'; id: number; at: Point; cam: Camera }
   | { type: 'pinch'; at: Point; distance: number; cam: Camera }
   | { type: 'ink'; id: number; item: Ink }
+  | { type: 'move'; id: number; start: Point; ids: string[]; dx: number; dy: number }
   | {
-      type: 'move' | 'resize';
+      type: 'resize';
       id: number;
       start: Point;
-      original: Exclude<Item, { kind: 'edge' }>;
-      item: Exclude<Item, { kind: 'edge' }>;
+      original: Figure | Picture;
+      item: Figure | Picture;
     }
-  | { type: 'erase'; id: number; ids: Set<string> }
-  | { type: 'groupMove'; id: number; start: Point; originals: Item[]; delta: Point }
-  | { type: 'selectRect' | 'lasso'; id: number; start: Point; points: Point[]; shift: boolean };
+  | { type: 'branch'; id: number; mapId: string; topicId: string; start: Point }
+  | { type: 'erase'; id: number; ids: Set<string>; warned: boolean }
+  | {
+      type: 'selectRect' | 'lasso';
+      id: number;
+      start: Point;
+      points: Point[];
+      shift: boolean;
+      temporary?: boolean;
+    };
 type Edit = { item: Caption | Figure; value: string; fresh: boolean };
 function gestureChanged(g: Gesture | null): boolean {
   if (g?.type === 'selectRect' || g?.type === 'lasso') return false;
-  if (g?.type === 'groupMove') return g.delta.x !== 0 || g.delta.y !== 0;
   if (g?.type === 'erase') return g.ids.size > 0;
-  if (g?.type === 'move' || g?.type === 'resize') return g.item !== g.original;
+  if (g?.type === 'move') return g.dx !== 0 || g.dy !== 0;
+  if (g?.type === 'resize') return g.item !== g.original;
   return g?.type === 'ink';
+}
+function union(boxes: (Bounds | undefined)[]): Bounds | undefined {
+  const known = boxes.filter((b): b is Bounds => !!b);
+  if (!known.length) return;
+  const x = Math.min(...known.map((b) => b.x)), y = Math.min(...known.map((b) => b.y));
+  return {
+    x, y,
+    w: Math.max(...known.map((b) => b.x + b.w)) - x,
+    h: Math.max(...known.map((b) => b.y + b.h)) - y,
+  };
 }
 function textChanged(edit: Edit | null): boolean {
   if (!edit) return false;
@@ -83,16 +115,19 @@ export function BoardCanvas(p: Props) {
   const host = useRef<HTMLDivElement>(null),
     area = useRef<SVGSVGElement>(null);
   const pasteTarget = useRef<HTMLTextAreaElement>(null);
+  const pasteOrigin = useRef<HTMLElement | null>(null);
   const [view, setView] = useState({ w: 1000, h: 600 });
   const gesture = useRef<Gesture | null>(null),
     touches = useRef(new Map<number, Point>());
   const [selectionPreview, setSelectionPreview] = useState<Gesture | null>(null);
+  const spaceTap = useRef<{ mapId: string; id: string } | null>(null);
   const space = useRef(false),
     [moving, setMoving] = useState(false);
   const [draft, setDraftState] = useState<Board | null>(null),
     [source, setSource] = useState<string | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null),
     editRef = useRef<Edit | null>(null);
+  const [drop, setDrop] = useState<{ label: string; placement: Placement; rect: DOMRect } | null>(null);
   const pending = draft !== null || textChanged(edit);
   useLayoutEffect(() => {
     p.onPendingChange(pending);
@@ -127,12 +162,93 @@ export function BoardCanvas(p: Props) {
     return { x: client.x - r.left, y: client.y - r.top };
   };
   const toWorld = (client: Point) => world(local(client), camera.current, view);
+  const clipboardBlocked = () => p.present || !!gesture.current || !!editRef.current || !!document.querySelector('[aria-modal=true]');
+  const clipboard = useSelectionClipboard({
+    current: p.current,
+    selected: p.selected,
+    change: p.change,
+    destination: () => pointer.current ? toWorld(pointer.current) : camera.current,
+    blocked: clipboardBlocked,
+    select(ids) {
+      p.selectMany(ids);
+      p.setTool('select');
+    },
+    notice: p.notice,
+  });
+  const primary = p.selected.length === 1 ? p.selected[0] : null;
   const atItem = (x: number, y: number) =>
     document.elementFromPoint(x, y)?.closest('[data-item]')?.getAttribute('data-item') ?? null;
   const changeItem = (b: Board, i: Item): Board => ({
     ...b,
     items: b.items.map((v) => (v.id === i.id ? i : v)),
   });
+  function topicSelection() {
+    const map = p.current().items.find(i => i.id === primary);
+    if (map?.kind === 'mind-map' && p.topicId) return { map, id: p.topicId };
+  }
+  function insertBranch(text: string, duplicate = false) {
+    const fragment = readClipboardText(text.slice(branchPrefix.length));
+    const branch = fragment?.items[0];
+    if (!fragment || branch?.kind !== 'mind-map' || fragment.items.length !== 1) throw new Error('Ramo inválido.');
+    const b = p.current(), selected = topicSelection();
+    if (selected?.map.locked) throw new Error('Mapa bloqueado. Desbloqueie para colar ramos.');
+    if (selected) {
+      const source = selected.map.topics.find(t => t.id === selected.id)!;
+      const result = graftBranch(selected.map, duplicate ? source.parentId ?? source.id : source.id, branch);
+      const map = duplicate && source.parentId ? moveBranch(result.map, result.id, source.id, 'below') : result.map;
+      p.change(changeItem(b, map));
+      p.select(map.id, result.id);
+      requestAnimationFrame(() => focusTopic(map.id, result.id));
+    } else {
+      const result = pasteSelection(b, fragment, pointer.current ? toWorld(pointer.current) : camera.current);
+      p.change(result.board);
+      p.select(result.ids[0]);
+      p.setTool('select');
+    }
+  }
+  function branchAction(action: 'copy' | 'paste' | 'duplicate' | 'cut') {
+    try {
+      if (action === 'paste') {
+        if (localBranch) insertBranch(localBranch);
+        else p.notice('Copie um ramo primeiro ou use Ctrl+V para colar da área de transferência.');
+        return;
+      }
+      const selected = topicSelection();
+      if (!selected) return;
+      if (selected.map.locked && action !== 'copy') {
+        p.notice('Mapa bloqueado. Desbloqueie para recortar ou duplicar ramos.');
+        return;
+      }
+      const items = branchMaps(selected.map, new Set([selected.id]));
+      const text = branchPrefix + clipboardText({ items, assets: {} });
+      if (action === 'duplicate') return insertBranch(text, true);
+      localBranch = text;
+      const board = p.current(), svg = area.current;
+      void navigator.clipboard.writeText(text).then(() => {
+        if (action !== 'cut' || !svg?.isConnected || board !== p.current() ||
+            document.activeElement?.getAttribute('data-topic') !== selected.id) return;
+        const ids = descendants(selected.map, selected.id);
+        const parent = selected.map.topics.find(t => t.id === selected.id)?.parentId;
+        if (!parent) return;
+        p.change(changeItem(board, { ...selected.map, topics: selected.map.topics.filter(t => !ids.has(t.id)) }));
+        p.select(selected.map.id, parent);
+        requestAnimationFrame(() => focusTopic(selected.map.id, parent));
+      }).catch(() => p.notice('Ramo disponível nesta janela. Use Colar ramo.'));
+    } catch (error) { p.notice(String(error)); }
+  }
+  function dropAt(mapId: string, topicId: string, x: number, y: number) {
+    const node = document.elementFromPoint(x, y)?.closest('[data-topic]');
+    if (node?.closest('[data-item]')?.getAttribute('data-item') !== mapId) return;
+    const target = node!.getAttribute('data-topic')!;
+    const rect = node!.getBoundingClientRect();
+    const fraction = (y - rect.top) / rect.height;
+    const placement = fraction < 0.25 ? 'above' : fraction > 0.75 ? 'below' : 'child';
+    const map = p.current().items.find(i => i.id === mapId);
+    if (map?.kind !== 'mind-map') return;
+    const next = moveBranch(map, topicId, target, placement);
+    if (next === map) return;
+    return { next, placement, rect, label: node!.getAttribute('aria-label') ?? '' } as const;
+  }
   function withText(b: Board, e: Edit | null): Board {
     if (!e || !textChanged(e)) return b;
     const value = e.value.trimEnd();
@@ -160,6 +276,7 @@ export function BoardCanvas(p: Props) {
   function resetGesture() {
     gesture.current = null;
     setSelectionPreview(null);
+    setDrop(null);
     setDraft(null);
     setMoving(false);
   }
@@ -174,24 +291,10 @@ export function BoardCanvas(p: Props) {
     if (g.type === 'selectRect' || g.type === 'lasso') return b;
     if (g.type === 'ink') return { ...b, items: [...b.items, g.item] };
     if (g.type === 'erase') return removeItems(b, g.ids);
-    if (g.type === 'groupMove') {
-      const moved = new Map(g.originals.map((item) => [item.id, item]));
-      return {
-        ...b,
-        items: b.items.map((item) => {
-          const original = moved.get(item.id);
-          return original && original.kind !== 'edge'
-            ? { ...original, x: original.x + g.delta.x, y: original.y + g.delta.y }
-            : item;
-        }),
-      };
-    }
-    if (g.type === 'move' || g.type === 'resize') {
-      const item = b.items.find((i) => i.id === g.item.id);
-      if (!item || item.kind === 'edge') return b;
-      if (g.type === 'move') return changeItem(b, { ...item, x: g.item.x, y: g.item.y });
-      if ('w' in item && 'w' in g.item) return changeItem(b, { ...item, w: g.item.w, h: g.item.h });
-    }
+    if (g.type === 'move') return moveItems(b, g.ids, g.dx, g.dy);
+    if (g.type !== 'resize') return b;
+    const item = b.items.find((i) => i.id === g.item.id);
+    if (item && 'w' in item && !item.locked) return changeItem(b, { ...item, w: g.item.w, h: g.item.h });
     return b;
   }
   function finishGesture() {
@@ -199,22 +302,15 @@ export function BoardCanvas(p: Props) {
     const selection = gesture.current;
     if (selection.type === 'selectRect' || selection.type === 'lasso') {
       const b = p.current(), end = selection.points.at(-1)!;
-      const ids =
-        selection.type === 'lasso'
-          ? selectLasso(b.items, selection.points, edges(b))
-          : selection.points.length < 2
-            ? []
-            : selectRectangle(
-                b.items,
-                {
-                  x: Math.min(selection.start.x, end.x),
-                  y: Math.min(selection.start.y, end.y),
-                  w: Math.abs(end.x - selection.start.x),
-                  h: Math.abs(end.y - selection.start.y),
-                },
-                edges(b),
-              );
-      p.selectMany(selection.shift ? [...new Set([...p.selectedIds, ...ids])] : ids);
+      const ids = selection.type === 'lasso'
+        ? selectLasso(b.items, selection.points, edges(b))
+        : selection.points.length < 2 ? [] : selectRectangle(b.items, {
+          x: Math.min(selection.start.x, end.x),
+          y: Math.min(selection.start.y, end.y),
+          w: Math.abs(end.x - selection.start.x),
+          h: Math.abs(end.y - selection.start.y),
+        }, edges(b));
+      p.selectMany(selection.shift ? [...new Set([...p.selected, ...ids])] : ids);
       resetGesture();
       return;
     }
@@ -225,6 +321,23 @@ export function BoardCanvas(p: Props) {
   function finish() {
     finishGesture();
     finishEdit();
+  }
+  function focusTopic(mapId: string, topicId: string, reveal = true) {
+    if (p.outlineFocus) return p.outlineFocus(mapId, topicId);
+    const target = area.current?.querySelector<SVGGElement>(
+      `[data-item="${CSS.escape(mapId)}"] [data-topic="${CSS.escape(topicId)}"]`,
+    );
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    if (!reveal || !host.current) return;
+    const frame = host.current.getBoundingClientRect(), box = target.getBoundingClientRect();
+    const x = box.left + box.width / 2, y = box.top + box.height / 2;
+    const dx = x < frame.left + 24 || x > frame.right - 24 ? x - frame.left - frame.width / 2 : 0;
+    const dy = y < frame.top + 24 || y > frame.bottom - 24 ? y - frame.top - frame.height / 2 : 0;
+    if (dx || dy) {
+      const cam = camera.current;
+      setCamera({ ...cam, x: cam.x + dx / cam.zoom, y: cam.y + dy / cam.zoom });
+    }
   }
   async function insertImages(files: File[], point?: Point) {
     if (!files.length || p.present) return;
@@ -274,13 +387,22 @@ export function BoardCanvas(p: Props) {
     cancel,
     hasPending: () => gestureChanged(gesture.current) || textChanged(editRef.current),
     snapshot: () => withText(withGesture(p.current(), gesture.current), editRef.current),
-    fit: () => setCamera(fit(p.current().items, view)),
+    fit: (map) => setCamera(map ? fit([map], view, minMapFitZoom) : fit(p.current().items, view)),
+    captureView: () => captureView(camera.current, view),
+    frameScene: rect => {
+      const framed = frameScene(rect, view);
+      if (!framed) return;
+      setCamera(framed);
+      area.current?.focus({ preventScroll: true });
+    },
     zoom: (factor) => setCamera(zoomAt(camera.current, factor, { x: view.w / 2, y: view.h / 2 }, view)),
     images: (files) => insertImages(files),
+    focusTopic, branchAction,
     edit() {
-      const i = p.current().items.find((i) => i.id === p.selected);
-      if (i?.kind === 'text' || i?.kind === 'shape') begin(i);
+      const i = p.current().items.find((i) => i.id === primary);
+      if ((i?.kind === 'text' || i?.kind === 'shape') && !i.locked) begin(i);
     },
+    duplicate: clipboard.duplicate,
   }));
   useLayoutEffect(() => {
     const el = host.current!;
@@ -315,31 +437,52 @@ export function BoardCanvas(p: Props) {
   useEffect(() => {
     const editable = (target: EventTarget | null) =>
       target instanceof Element &&
-      !!target.closest('input,textarea,[contenteditable=true],dialog,[role=dialog]');
+      !!target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),dialog,[role=dialog],[data-scenes-panel]');
     const down = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (!editable(e.target) && !clipboardBlocked() && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey &&
+          e.target instanceof Element && e.target.hasAttribute('data-topic')) {
+        const selection = topicSelection();
+        const key = e.key.toLowerCase();
+        if (selection && selection.id !== selection.map.rootId && ['c', 'd', 'x'].includes(key)) {
+          e.preventDefault();
+          branchAction(key === 'x' ? 'cut' : key === 'c' ? 'copy' : 'duplicate');
+          return;
+        }
+      }
+      if (!editable(e.target)) clipboard.keyDown(e);
       // Some desktop webviews deliver a native paste only to an editable element.
       if (
         (e.ctrlKey || e.metaKey) &&
-        e.key.toLowerCase() === 'v' &&
+        e.key.toLowerCase() === 'v' && !e.altKey && !e.defaultPrevented &&
         !p.present &&
         !editable(e.target) &&
         !document.querySelector('[aria-modal=true]')
       ) {
+        const target = e.target;
+        pasteOrigin.current = p.outlineFocus && target instanceof HTMLElement && target.closest('.topic-outline') ? target : null;
         pasteTarget.current?.focus({ preventScroll: true });
       }
-      if (e.code === 'Space' && !editable(e.target) && !(e.target instanceof HTMLButtonElement)) {
+      if (!p.outlineFocus && e.code === 'Space' && !editable(e.target) && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
+        if (!e.repeat && e.target instanceof Element && e.target.hasAttribute('data-topic') && primary)
+          spaceTap.current = { mapId: primary, id: e.target.getAttribute('data-topic')! };
         space.current = true;
         setMoving(true);
       }
     };
     const up = (e: KeyboardEvent) => {
       if (e.code === 'Space') {
+        const tap = spaceTap.current;
+        spaceTap.current = null;
+        const map = tap && p.current().items.find(i => i.id === tap.mapId);
+        if (tap && map?.kind === 'mind-map' && !p.present) p.onToggle(map, tap.id);
         space.current = false;
         setMoving(false);
       }
     };
     const blur = () => {
+      spaceTap.current = null;
       space.current = false;
       touches.current.clear();
       resetGesture();
@@ -354,7 +497,21 @@ export function BoardCanvas(p: Props) {
         return;
       if (fromCanvas) {
         e.preventDefault();
-        area.current?.focus({ preventScroll: true });
+        const origin = pasteOrigin.current;
+        pasteOrigin.current = null;
+        (origin?.isConnected ? origin : area.current)?.focus({ preventScroll: true });
+      }
+      const text = e.clipboardData?.getData('text/plain') ?? '';
+      if (text.startsWith(branchPrefix)) {
+        e.preventDefault();
+        if (!clipboardBlocked()) {
+          try { insertBranch(text); } catch (error) { p.notice(String(error)); }
+        }
+        return;
+      }
+      if (clipboard.pasteText(text)) {
+        e.preventDefault();
+        return;
       }
       const items = Array.from(e.clipboardData?.items ?? [])
         .filter((i) => i.kind === 'file' && i.type.startsWith('image/'))
@@ -366,7 +523,11 @@ export function BoardCanvas(p: Props) {
       if (files.length) {
         e.preventDefault();
         void insertImages(files, pointer.current ? toWorld(pointer.current) : undefined);
+        return;
       }
+      const onBoard = fromCanvas || (e.target instanceof Node && host.current?.contains(e.target));
+      if ((onBoard || p.outlineFocus) && !clipboardBlocked() &&
+          p.onPasteOutline(text, pointer.current ? toWorld(pointer.current) : camera.current)) e.preventDefault();
     };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
@@ -379,13 +540,19 @@ export function BoardCanvas(p: Props) {
       window.removeEventListener('paste', paste);
     };
   });
-  function erase(id: string | null, ids: Set<string>) {
-    if (id && !ids.has(id)) {
-      ids.add(id);
-      setDraft(removeItems(p.current(), ids));
+  function erase(id: string | null, g: Extract<Gesture, { type: 'erase' }>) {
+    if (!id || g.ids.has(id)) return;
+    const b = p.current();
+    if (protectedIds(b.items).has(id)) {
+      if (!g.warned) p.notice('Objeto bloqueado. A borracha não o apaga.');
+      g.warned = true;
+      return;
     }
+    g.ids.add(id);
+    setDraft(removeItems(b, g.ids));
   }
   function pointerDown(e: ReactPointerEvent<SVGSVGElement>) {
+    spaceTap.current = null;
     const stylusLasso = e.pointerType === 'pen' && (e.button === 2 || (e.buttons & 2) !== 0);
     if (e.button !== 0 && e.button !== 1 && !stylusLasso) return;
     e.preventDefault();
@@ -395,13 +562,15 @@ export function BoardCanvas(p: Props) {
       w = toWorld(pos),
       b = p.current(),
       node = e.target as Element;
-    const id = node.closest('[data-item]')?.getAttribute('data-item') ?? null,
+    const id = node.closest('[data-item]')?.getAttribute('data-item') ??
+      node.closest('[data-lock-for]')?.getAttribute('data-lock-for') ?? null,
       item = b.items.find((i) => i.id === id);
     e.currentTarget.setPointerCapture(e.pointerId);
     if (e.pointerType === 'touch') touches.current.set(e.pointerId, pos);
     if (touches.current.size >= 2) {
       const [a, b] = [...touches.current.values()];
       setDraft(null);
+      setDrop(null);
       setMoving(true);
       gesture.current = {
         type: 'pinch',
@@ -419,19 +588,20 @@ export function BoardCanvas(p: Props) {
     }
     if (stylusLasso && !p.present) {
       const nextGesture: Gesture = {
-        type: 'lasso',
-        id: e.pointerId,
-        start: w,
-        points: [w],
-        shift: e.shiftKey,
+        type: 'lasso', id: e.pointerId, start: w, points: [w], shift: e.shiftKey, temporary: true,
       };
       gesture.current = nextGesture;
       setSelectionPreview(nextGesture);
       return;
     }
-    if (node.hasAttribute('data-resize') && p.selected) {
-      const selected = b.items.find((i) => i.id === p.selected);
-      if (selected?.kind === 'image' || selected?.kind === 'shape') {
+    const toggle = node.closest('[data-toggle-topic]')?.getAttribute('data-toggle-topic');
+    if (p.tool === 'select' && !e.shiftKey && toggle && item?.kind === 'mind-map') {
+      p.onToggle(item, toggle);
+      return;
+    }
+    if (node.hasAttribute('data-resize') && primary) {
+      const selected = b.items.find((i) => i.id === primary);
+      if ((selected?.kind === 'image' || selected?.kind === 'shape') && !selected.locked) {
         gesture.current = {
           type: 'resize',
           id: e.pointerId,
@@ -443,39 +613,41 @@ export function BoardCanvas(p: Props) {
       }
     }
     if (p.tool === 'select') {
-      if (stylusLasso || (p.lasso && !id) || (!id && !stylusLasso)) {
-        const type = stylusLasso || p.lasso ? 'lasso' : 'selectRect';
-        const nextGesture: Gesture = { type, id: e.pointerId, start: w, points: [w], shift: e.shiftKey };
+      const pan = () => {
+        gesture.current = { type: 'pan', id: e.pointerId, at: pos, cam: camera.current };
+        setMoving(true);
+      };
+      // Shift adds or removes an object (with its group) and keeps the rest of the selection.
+      if (!id) {
+        const type = p.lasso ? 'lasso' : 'selectRect';
+        const nextGesture: Gesture = {
+          type, id: e.pointerId, start: w, points: [w], shift: e.shiftKey,
+        };
         gesture.current = nextGesture;
         setSelectionPreview(nextGesture);
         return;
       }
-      const nextIds = e.shiftKey
-        ? id
-          ? p.selectedIds.includes(id)
-            ? p.selectedIds.filter((value) => value !== id)
-            : [...p.selectedIds, id]
-          : p.selectedIds
-        : p.selectedIds.includes(id ?? '')
-          ? p.selectedIds
-          : id
-            ? [id]
-            : [];
-      p.selectMany(nextIds);
-      if (!e.shiftKey && item && nextIds.includes(item.id) && (nextIds.length > 1 || item.kind === 'edge')) {
-        const ids = new Set(nextIds);
-        for (const candidate of b.items) {
-          if (candidate.kind === 'edge' && ids.has(candidate.id)) {
-            ids.add(candidate.from);
-            ids.add(candidate.to);
-          }
-        }
-        const originals = b.items.filter(
-          (candidate) => ids.has(candidate.id) && candidate.kind !== 'edge',
-        );
-        gesture.current = { type: 'groupMove', id: e.pointerId, start: w, originals, delta: { x: 0, y: 0 } };
-      } else if (item && item.kind !== 'edge')
-        gesture.current = { type: 'move', id: e.pointerId, start: w, original: item, item };
+      if (e.shiftKey) {
+        p.toggle(id);
+        return;
+      }
+      // Dragging one object of a multiple selection moves the whole selection.
+      const keep = !!id && p.selected.length > 1 && p.selected.includes(id);
+      const topicId = item?.kind === 'mind-map' && !keep
+        ? node.closest('[data-topic]')?.getAttribute('data-topic') ?? item.rootId
+        : undefined;
+      if (!keep) p.select(id, topicId);
+      if (id && topicId) focusTopic(id, topicId, false);
+      const movable = unlockedIds(b, keep ? p.selected : id ? withGroups(b, [id]) : []);
+      const ids = b.items.filter(i => i.kind !== 'edge' && movable.has(i.id)).map(i => i.id);
+      // A locked object is selected but stays in place. Dragging over it moves the view instead.
+      if (item?.locked) pan();
+      // A topic drag moves its branch inside the map; the root moves the whole map.
+      else if (!keep && !item?.group && item?.kind === 'mind-map' && topicId && topicId !== item.rootId)
+        gesture.current = { type: 'branch', id: e.pointerId, mapId: item.id, topicId, start: pos };
+      else if (item && item.kind !== 'edge' && ids.length)
+        gesture.current = { type: 'move', id: e.pointerId, start: w, ids, dx: 0, dy: 0 };
+      else if (!id) pan();
       return;
     }
     if (p.tool === 'pen' || p.tool === 'marker') {
@@ -495,14 +667,18 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (p.tool === 'eraser') {
-      const ids = new Set<string>();
-      gesture.current = { type: 'erase', id: e.pointerId, ids };
-      erase(id, ids);
+      const g: Gesture = { type: 'erase', id: e.pointerId, ids: new Set(), warned: false };
+      gesture.current = g;
+      erase(id, g);
       p.select(null);
       return;
     }
     if (p.tool === 'text') {
       begin({ kind: 'text', id: uid(), ...w, color: p.brush.color, size: p.brush.size, text: '' }, true);
+      return;
+    }
+    if (p.tool === 'mind-map') {
+      p.onCreateMap(w);
       return;
     }
     if (p.tool === 'shape') {
@@ -547,7 +723,6 @@ export function BoardCanvas(p: Props) {
     if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, pos);
     const g = gesture.current;
     if (!g) return;
-    const w = toWorld(pos);
     if (g.type === 'pinch') {
       if (touches.current.size < 2) return;
       const [a, b] = [...touches.current.values()],
@@ -562,8 +737,18 @@ export function BoardCanvas(p: Props) {
     }
     if (g.id !== e.pointerId) return;
     if (g.type === 'selectRect' || g.type === 'lasso') {
-      if (Math.hypot(w.x - g.points.at(-1)!.x, w.y - g.points.at(-1)!.y) > 2 / camera.current.zoom) g.points.push(w);
+      const point = toWorld(pos);
+      if (Math.hypot(point.x - g.points.at(-1)!.x, point.y - g.points.at(-1)!.y) > 2 / camera.current.zoom)
+        g.points.push(point);
+      if (g.type === 'lasso' && g.temporary && (e.buttons & 2) === 0) {
+        finishGesture();
+        return;
+      }
       setSelectionPreview({ ...g, points: [...g.points] });
+      return;
+    }
+    if (g.type === 'branch') {
+      setDrop(dropAt(g.mapId, g.topicId, pos.x, pos.y) ?? null);
       return;
     }
     if (g.type === 'pan') {
@@ -574,7 +759,8 @@ export function BoardCanvas(p: Props) {
       });
       return;
     }
-    const b = p.current();
+    const b = p.current(),
+      w = toWorld(pos);
     if (g.type === 'ink') {
       const samples = e.nativeEvent.getCoalescedEvents?.() ?? [];
       for (const point of samples.length ? samples : [e.nativeEvent]) {
@@ -587,30 +773,21 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (g.type === 'erase') {
-      erase(atItem(pos.x, pos.y), g.ids);
+      erase(atItem(pos.x, pos.y), g);
       return;
     }
-    if (g.type === 'groupMove') {
-      g.delta = { x: w.x - g.start.x, y: w.y - g.start.y };
-      const moved = new Map(g.originals.map((item) => [item.id, item]));
-      setDraft({
-        ...b,
-        items: b.items.map((item) => {
-          const original = moved.get(item.id);
-          return original && original.kind !== 'edge'
-            ? { ...original, x: original.x + g.delta.x, y: original.y + g.delta.y }
-            : item;
-        }),
-      });
-      return;
-    }
-    if (g.type !== 'move' && g.type !== 'resize') return;
-    const i = g.original,
-      dx = w.x - g.start.x,
+    const dx = w.x - g.start.x,
       dy = w.y - g.start.y;
+    if (g.type === 'move') {
+      g.dx = dx;
+      g.dy = dy;
+      setDraft(gestureChanged(g) ? moveItems(b, g.ids, dx, dy) : null);
+      return;
+    }
+    if (g.type !== 'resize') return;
+    const i = g.original;
     if (dx === 0 && dy === 0) g.item = i;
-    else if (g.type === 'move') g.item = { ...i, x: i.x + dx, y: i.y + dy };
-    else if (i.kind === 'image' || i.kind === 'shape') {
+    else {
       const width = Math.max(20, i.w + dx);
       const height = i.kind === 'image'
         ? (width === i.w ? i.h : (i.h * width) / i.w)
@@ -623,39 +800,30 @@ export function BoardCanvas(p: Props) {
     const wasTouch = touches.current.delete(e.pointerId);
     const g = gesture.current;
     if (!g || (g.type === 'pinch' ? !wasTouch : g.id !== e.pointerId)) return;
+    if (g.type === 'branch' && !cancelled && Math.hypot(e.clientX - g.start.x, e.clientY - g.start.y) > 4) {
+      const hit = dropAt(g.mapId, g.topicId, e.clientX, e.clientY);
+      if (hit) p.change(changeItem(p.current(), hit.next));
+    }
     if (cancelled) resetGesture();
     else finishGesture();
   }
-  const shown = draft ?? p.board,
-    selected = shown.items.find((i) => i.id === (source ?? p.selected)),
-    selectedBounds = p.selectedIds
-      .map((id) => shown.items.find((i) => i.id === id))
-      .filter((i): i is Item => !!i)
-      .map((i) => bounds(i, edges(shown)))
-      .filter((b): b is NonNullable<typeof b> => !!b);
+  const full = draft ?? p.board;
+  const shown = p.projected ? { ...full, items: p.focusMode ? [p.projected] :
+    full.items.map(i => i.id === p.projected!.id ? p.projected! : i) } : full;
+  const lines = edges(shown),
+    chosenIds = new Set(source ? [source] : p.selected),
+    chosen = shown.items.filter((i) => chosenIds.has(i.id)),
+    selected = chosen.length === 1 ? chosen[0] : undefined;
   const box =
-    !p.present && (p.tool === 'select' || source)
-      ? source
-        ? selected
-          ? bounds(selected, edges(shown))
-          : undefined
-        : selectedBounds.length
-          ? {
-              x: Math.min(...selectedBounds.map((b) => b.x)),
-              y: Math.min(...selectedBounds.map((b) => b.y)),
-              w:
-                Math.max(...selectedBounds.map((b) => b.x + b.w)) -
-                Math.min(...selectedBounds.map((b) => b.x)),
-              h:
-                Math.max(...selectedBounds.map((b) => b.y + b.h)) -
-                Math.min(...selectedBounds.map((b) => b.y)),
-            }
-          : undefined
+    !p.present && chosen.length && (p.tool === 'select' || source)
+      ? union(chosen.map((i) => bounds(i, lines)))
       : undefined;
+  const locks = protectedIds(shown.items);
+  const lockedSelection = chosen.length > 0 && chosen.every((i) => locks.has(i.id));
   const z = p.camera.zoom,
     tx = view.w / 2 - p.camera.x * z,
     ty = view.h / 2 - p.camera.y * z;
-  let spacing = 24 * z;
+  let spacing = boardGrid.size * z;
   while (spacing < 13) spacing *= 2;
   while (spacing > 36) spacing /= 2;
   const line = edit?.item;
@@ -663,6 +831,7 @@ export function BoardCanvas(p: Props) {
   return (
     <div
       ref={host}
+      style={{ backgroundColor: boardPaper }}
       className={'board-surface cursor-' + (moving ? 'moving' : p.present ? 'hand' : p.tool)}
       onDragOver={(e) => {
         if (!p.present && e.dataTransfer.types.includes('Files')) e.preventDefault();
@@ -674,6 +843,15 @@ export function BoardCanvas(p: Props) {
         }
       }}
     >
+      <span id="mind-map-keyboard-help" className="visually-hidden">
+        Setas percorrem tópicos. Tab cria um filho. Enter cria um irmão, e Shift mais Enter cria acima.
+        Espaço expande ou recolhe o ramo. F2 renomeia o tópico. Escape volta às ferramentas.
+      </span>
+      {drop && <div className="branch-drop" role="status" style={{ left: drop.rect.left,
+        top: drop.placement === 'below' ? drop.rect.bottom : drop.rect.top,
+        width: drop.rect.width, height: drop.placement === 'child' ? drop.rect.height : 3 }}>
+        <span>{{ child: 'Filho de', above: 'Acima de', below: 'Abaixo de' }[drop.placement]} {drop.label}</span>
+      </div>}
       <svg
         ref={area}
         data-testid="canvas"
@@ -681,6 +859,15 @@ export function BoardCanvas(p: Props) {
         role="application"
         aria-label="Quadro branco infinito"
         tabIndex={0}
+        onFocus={(e) => {
+          if (p.present || !(e.target instanceof SVGElement)) return;
+          const topicId = e.target.getAttribute('data-topic');
+          const mapId = e.target.closest('[data-kind="mind-map"]')?.getAttribute('data-item');
+          if (topicId && mapId) {
+            p.select(mapId, topicId);
+            if (p.tool !== 'select') p.setTool('select');
+          }
+        }}
         onPointerDown={pointerDown}
         onPointerMove={pointerMove}
         onPointerUp={(e) => pointerUp(e)}
@@ -689,11 +876,29 @@ export function BoardCanvas(p: Props) {
         onPointerLeave={() => {
           pointer.current = null;
         }}
+        onClick={(e) => {
+          if (e.detail !== 0 || p.present || !(e.target instanceof Element)) return;
+          const toggle = e.target.closest('[data-toggle-topic]');
+          const mapId = toggle?.closest('[data-item]')?.getAttribute('data-item');
+          const map = p.current().items.find(i => i.id === mapId);
+          if (map?.kind === 'mind-map' && toggle) p.onToggle(map, toggle.getAttribute('data-toggle-topic')!);
+        }}
         onDoubleClick={(e) => {
           if (p.present || p.tool !== 'select') return;
-          const id = atItem(e.clientX, e.clientY);
+          const hit = document.elementFromPoint(e.clientX, e.clientY);
+          if (hit?.closest('[data-toggle-topic]')) return;
+          const id = hit?.closest('[data-item]')?.getAttribute('data-item');
           const i = p.current().items.find((i) => i.id === id);
-          if (i?.kind === 'text' || i?.kind === 'shape') begin(i);
+          if (!i) return;
+          if (i.locked) {
+            p.notice('Objeto bloqueado. Desbloqueie para editar.');
+            return;
+          }
+          if (i.kind === 'text' || i.kind === 'shape') begin(i);
+          if (i.kind === 'mind-map') {
+            const topicId = hit?.closest('[data-topic]')?.getAttribute('data-topic') ?? i.rootId;
+            p.onRenameTopic(i, topicId);
+          }
         }}
       >
         {shown.grid && (
@@ -707,29 +912,55 @@ export function BoardCanvas(p: Props) {
                 height={spacing}
                 patternUnits="userSpaceOnUse"
               >
-                <circle cx="1.5" cy="1.5" r="1" fill="#d5d7de" />
+                <circle cx={boardGrid.center} cy={boardGrid.center} r={boardGrid.radius} fill={boardGrid.color} />
               </pattern>
             </defs>
             <rect width="100%" height="100%" fill="url(#dots)" />
           </>
         )}
         <g transform={`translate(${tx} ${ty}) scale(${z})`}>
-          <Scene board={shown} />
+          <Scene
+            board={shown}
+            interactive={!p.present}
+            focusedTopic={
+              !p.present && p.tool === 'select' && primary && p.topicId
+                ? { mapId: primary, topicId: p.topicId }
+                : undefined
+            }
+          />
+          {!p.present && shown.items.map((i) => {
+            if (i.kind === 'edge' || !i.locked) return null;
+            const b = bounds(i);
+            if (!b) return null;
+            return (
+              <g
+                key={'lock-' + i.id}
+                data-lock-for={i.id}
+                className="lock-badge"
+                transform={`translate(${b.x + b.w} ${b.y}) scale(${1 / z})`}
+              >
+                <title>Bloqueado. Selecione e use Desbloquear (Ctrl+Shift+L).</title>
+                <circle r={11} fill="#fff" stroke="#7a8194" strokeWidth={1.5} />
+                <Lock x={-6.5} y={-6.5} size={13} color="#4b5468" strokeWidth={2.4} aria-hidden="true" />
+              </g>
+            );
+          })}
           {box && (
             <g>
               <rect
+                data-selection-box={chosen.length}
                 x={box.x - 5 / z}
                 y={box.y - 5 / z}
                 width={box.w + 10 / z}
                 height={box.h + 10 / z}
                 rx={3 / z}
                 fill="none"
-                stroke="#5766df"
+                stroke={lockedSelection ? '#7a8194' : '#5766df'}
                 strokeWidth={1.5 / z}
                 strokeDasharray={`${5 / z} ${4 / z}`}
                 pointerEvents="none"
               />
-              {!source && p.selectedIds.length === 1 && (selected?.kind === 'image' || selected?.kind === 'shape') && (
+              {!source && !selected?.locked && (selected?.kind === 'image' || selected?.kind === 'shape') && (
                 <rect
                   data-resize="true"
                   aria-label="Redimensionar"
@@ -747,7 +978,28 @@ export function BoardCanvas(p: Props) {
             </g>
           )}
           {selectionPreview && (selectionPreview.type === 'lasso' || selectionPreview.type === 'selectRect') && (
-            selectionPreview.type === 'lasso' ? <polyline points={selectionPreview.points.map((point) => `${point.x},${point.y}`).join(' ')} fill="#5766df18" stroke="#5766df" strokeWidth={1.5 / z} strokeDasharray={`${5 / z} ${4 / z}`} pointerEvents="none" /> : <rect x={Math.min(selectionPreview.start.x, selectionPreview.points.at(-1)!.x)} y={Math.min(selectionPreview.start.y, selectionPreview.points.at(-1)!.y)} width={Math.abs(selectionPreview.points.at(-1)!.x - selectionPreview.start.x)} height={Math.abs(selectionPreview.points.at(-1)!.y - selectionPreview.start.y)} fill="#5766df18" stroke="#5766df" strokeWidth={1.5 / z} strokeDasharray={`${5 / z} ${4 / z}`} pointerEvents="none" />
+            selectionPreview.type === 'lasso' ? (
+              <polyline
+                points={selectionPreview.points.map((point) => `${point.x},${point.y}`).join(' ')}
+                fill="#5766df18"
+                stroke="#5766df"
+                strokeWidth={1.5 / z}
+                strokeDasharray={`${5 / z} ${4 / z}`}
+                pointerEvents="none"
+              />
+            ) : (
+              <rect
+                x={Math.min(selectionPreview.start.x, selectionPreview.points.at(-1)!.x)}
+                y={Math.min(selectionPreview.start.y, selectionPreview.points.at(-1)!.y)}
+                width={Math.abs(selectionPreview.points.at(-1)!.x - selectionPreview.start.x)}
+                height={Math.abs(selectionPreview.points.at(-1)!.y - selectionPreview.start.y)}
+                fill="#5766df18"
+                stroke="#5766df"
+                strokeWidth={1.5 / z}
+                strokeDasharray={`${5 / z} ${4 / z}`}
+                pointerEvents="none"
+              />
+            )
           )}
         </g>
       </svg>

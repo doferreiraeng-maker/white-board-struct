@@ -3,7 +3,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { FolderOpen, Upload, X } from 'lucide-react';
 
 export function Mark() {
-  return <img className="mark" src="/marca.svg" width="37" height="37" alt="" />;
+  return <img className="mark" src="/socrates-icone.png" width="37" height="37" alt="" />;
 }
 export function Brand() {
   return (
@@ -73,10 +73,12 @@ export function OpenFileButton({
 }
 export function Modal({
   title,
+  descriptionId,
   onClose,
   children,
 }: {
   title: string;
+  descriptionId?: string;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -90,6 +92,7 @@ export function Modal({
     <dialog
       ref={dialog}
       aria-label={title}
+      aria-describedby={descriptionId}
       aria-modal="true"
       onCancel={(e) => {
         e.preventDefault();

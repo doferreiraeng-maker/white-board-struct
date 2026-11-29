@@ -1,7 +1,8 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { UnzipFileFilter, Zippable } from 'fflate';
-import { defaultGrid, initialCamera, usedImageIds } from './model.ts';
-import type { Asset, Board, BoardDocument, Camera, Item } from './model.ts';
+import { minMapFitZoom, defaultGrid, initialCamera, MAX_MIND_MAP_LABEL, MAX_MIND_MAP_TOPICS, mindMapChildren, withBranchSides, usedImageIds } from './model.ts';
+import type { Asset, Board, BoardDocument, BoardScene, Camera, Item, MindMapTopic } from './model.ts';
+import { isSceneRect, MAX_SCENE_TITLE } from './board-scenes.ts';
 
 export const EXT = '.wbs';
 export const MAX_ARCHIVE = 128 * 1024 * 1024;
@@ -10,7 +11,6 @@ const MAX_MANIFEST = 24 * 1024 * 1024;
 const MAX_ASSETS = 96 * 1024 * 1024;
 const MAX_ITEMS = 100000;
 const FORMAT = 'WhiteboardStruct';
-const WRITE_VERSION = 1;
 export const HEADER_SIZE = 65536;
 export const imageTypes: Record<string, string> = {
   'image/png': 'png',
@@ -33,10 +33,43 @@ const id = (v: unknown): v is string =>
 const string = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
 const color = (v: unknown) => typeof v === 'string' && /^#[a-f\d]{6}$/i.test(v);
 const positive = (v: unknown, max: number) => number(v) && v > 0 && v <= max;
+function isTopic(v: unknown): v is MindMapTopic {
+  return object(v) && id(v.id) && (v.parentId === null || id(v.parentId)) &&
+    (v.layoutMode === undefined || v.layoutMode === 'org' || v.layoutMode === 'list') &&
+    (v.pin === undefined || (v.parentId !== null && point(v.pin))) &&
+    (v.collapsed === undefined || typeof v.collapsed === 'boolean') &&
+    (v.side === undefined || v.side === 'right' || v.side === 'left') &&
+    string(v.label, MAX_MIND_MAP_LABEL) && !!v.label.trim();
+}
+function validMindMap(v: Record<string, unknown>): boolean {
+  if (v.layoutMode !== undefined && !['radial', 'org', 'list'].some(mode => mode === v.layoutMode)) return false;
+  if (!id(v.rootId) || !Array.isArray(v.topics) || v.topics.length > MAX_MIND_MAP_TOPICS || !v.topics.every(isTopic))
+    return false;
+  const root = v.topics.find((topic) => topic.id === v.rootId);
+  if (!root || root.parentId !== null || new Set(v.topics.map((topic) => topic.id)).size !== v.topics.length)
+    return false;
+  if (v.topics.some(topic => topic.side && topic.parentId !== v.rootId)) return false;
+  const children = mindMapChildren({ topics: v.topics });
+  const stack = [root];
+  // With one parent per ID and a root without a parent, cycles and orphans are unreachable.
+  let reachable = 0;
+  while (stack.length) {
+    const topic = stack.pop()!;
+    reachable++;
+    const branches = children.get(topic.id);
+    if (branches) stack.push(...branches);
+  }
+  return reachable === v.topics.length;
+}
 function isItem(v: unknown): v is Item {
   if (!object(v) || !id(v.id)) return false;
-  if (v.kind === 'edge') return id(v.from) && id(v.to) && v.from !== v.to && color(v.color);
+  if (v.kind === 'edge')
+    return id(v.from) && id(v.to) && v.from !== v.to && color(v.color) &&
+      v.group === undefined && v.locked === undefined;
+  if ((v.group !== undefined && !id(v.group)) || (v.locked !== undefined && typeof v.locked !== 'boolean'))
+    return false;
   if (!point(v)) return false;
+  if (v.kind === 'mind-map') return validMindMap(v);
   if (v.kind === 'ink')
     return (
       color(v.color) &&
@@ -57,7 +90,12 @@ function isItem(v: unknown): v is Item {
   return v.kind === 'image' && id(v.asset) && string(v.alt, 1024);
 }
 function validCamera(v: unknown): v is Camera {
-  return object(v) && number(v.x) && number(v.y) && number(v.zoom) && v.zoom >= 0.08 && v.zoom <= 12;
+  return object(v) && number(v.x) && number(v.y) && number(v.zoom) && v.zoom >= minMapFitZoom && v.zoom <= 12;
+}
+function validScenes(v: unknown): v is BoardScene[] {
+  const scene = (s: unknown): s is BoardScene => object(s) && id(s.id) &&
+    string(s.title, MAX_SCENE_TITLE) && !!s.title.trim() && isSceneRect(s.rect);
+  return Array.isArray(v) && v.every(scene) && new Set(v.map(s => s.id)).size === v.length;
 }
 export function validImage(bytes: Uint8Array, mime: string) {
   if (mime === 'image/png') return [137, 80, 78, 71, 13, 10, 26, 10].every((n, i) => bytes[i] === n);
@@ -69,7 +107,7 @@ export function validImage(bytes: Uint8Array, mime: string) {
     String.fromCharCode(...bytes.subarray(8, 12)) === 'WEBP'
   );
 }
-export function filename(title: string, documentId: string) {
+export function fileStem(title: string) {
   let stem =
     title
       .trim()
@@ -77,8 +115,13 @@ export function filename(title: string, documentId: string) {
       .replace(/\s+/g, ' ')
       .replace(/[. ]+$/, '') || 'Quadro';
   stem = Array.from(stem).slice(0, 70).join('');
+  const encoder = new TextEncoder();
+  while (encoder.encode(stem).length > 220) stem = Array.from(stem).slice(0, -1).join('');
   if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(stem)) stem = 'Quadro ' + stem;
-  return `${stem} - ${documentId.slice(0, 8)}${EXT}`;
+  return stem;
+}
+export function filename(title: string, documentId: string) {
+  return `${fileStem(title)} - ${documentId.slice(0, 8)}${EXT}`;
 }
 export function cardFromPrefix(bytes: Uint8Array): Card | undefined {
   try {
@@ -125,18 +168,29 @@ export function checkImageCapacity(board: Board, additionalBytes = 0) {
   return ids;
 }
 function writeManifest(board: Board, camera: Camera, assets: Record<string, string>) {
-  const { id, title, created, grid, items } = board;
+  const { id, title, created, grid, items, scenes } = board;
+  const maps = items.filter((item) => item.kind === 'mind-map');
+  if (!maps.every(isItem)) throw broken();
+  if (scenes && !validScenes(scenes)) throw broken();
+  const hasScenes = !!scenes?.length;
   const bytes = strToU8(
     JSON.stringify({
       format: FORMAT,
-      version: WRITE_VERSION,
-      board: { id, title, created, grid, items, assets },
+      version: hasScenes ? 3 : maps.length ? 2 : 1,
+      board: { id, title, created, grid, items, assets, ...(hasScenes ? { scenes } : {}) },
       camera,
     }),
   );
   if (bytes.length > MAX_MANIFEST || items.length > MAX_ITEMS)
     throw new Error('O quadro atingiu o limite de objetos ou traçados por arquivo.');
   return bytes;
+}
+
+export function checkBoardCapacity(board: Board) {
+  if (!board.items.every(isItem)) throw new Error('A seleção ultrapassa os limites do quadro.');
+  const ids = checkImageCapacity(board);
+  const media = Object.fromEntries(Array.from(ids, id => [id, board.assets[id].mime]));
+  writeManifest(board, initialCamera, media);
 }
 
 export function pack(board: Board, camera: Camera, preview?: string): Uint8Array<ArrayBuffer> {
@@ -186,16 +240,17 @@ function readManifest(raw: Uint8Array) {
   if (!object(manifest) || manifest.format !== FORMAT) throw broken();
   const version = manifest.version;
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) throw broken();
-  if (version === 1) return normalizeV1(manifest);
+  if (version === 1 || version === 2 || version === 3) return normalizeManifest(manifest, version);
   throw new Error(`O formato .wbs v${version} precisa de uma versão mais recente do WhiteboardStruct.`);
 }
 
-function normalizeV1(manifest: Record<string, unknown>) {
+function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2 | 3) {
   const b = manifest.board;
   if (!object(b)) throw broken();
   const grid = b.grid === undefined ? defaultGrid : b.grid;
   const media = b.assets === undefined ? {} : b.assets;
   const camera = manifest.camera === undefined ? { ...initialCamera } : manifest.camera;
+  const scenes = version === 3 ? b.scenes : [];
   if (
     !id(b.id) ||
     !string(b.title, 180) ||
@@ -209,11 +264,14 @@ function normalizeV1(manifest: Record<string, unknown>) {
     !validCamera(camera)
   )
     throw broken();
-  const items = b.items;
+  if (!validScenes(scenes) || (version < 3 && b.scenes !== undefined)) throw broken();
+  const items = b.items.map(item => item.kind === 'mind-map' ? withBranchSides(item) : item);
+  if (version === 1 && items.some((i) => i.kind === 'mind-map')) throw broken();
   if (new Set(items.map((i) => i.id)).size !== items.length) throw broken();
   const shapes = new Set(items.filter((i) => i.kind === 'shape').map((i) => i.id));
   if (items.some((i) => i.kind === 'edge' && (!shapes.has(i.from) || !shapes.has(i.to)))) throw broken();
-  return { board: { id: b.id, title: b.title, created: b.created, grid, items }, camera, media };
+  return { board: { id: b.id, title: b.title, created: b.created, grid, items,
+    ...(scenes.length ? { scenes } : {}) }, camera, media };
 }
 
 function readAssets(raw: Uint8Array, items: Item[], media: Record<string, unknown>) {
