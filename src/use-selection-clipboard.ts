@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { removeItems } from './model';
+import { unlockedIds } from './groups';
 import type { Board, Point } from './model';
 import { clipboardText, copySelection, pasteSelection, readClipboardText } from './selection-clipboard';
 
@@ -36,6 +37,10 @@ export function useSelectionClipboard(editor: ClipboardEditor) {
     if (writing.current) return;
     const board = editor.current();
     const ids = new Set(editor.selected);
+    if (cut && unlockedIds(board, ids).size !== ids.size) {
+      editor.notice('Objetos bloqueados não podem ser recortados. Desbloqueie-os ou use Ctrl+C para copiar.');
+      return;
+    }
     const fragment = copySelection(board, ids);
     if (!fragment) {
       editor.notice('Para copiar uma seta, selecione também as duas formas ligadas.');
@@ -60,8 +65,10 @@ export function useSelectionClipboard(editor: ClipboardEditor) {
       now.notice('Seleção copiada. O quadro mudou durante o recorte e os originais foram mantidos.');
       return;
     }
-    now.change(removeItems(board, ids));
-    now.select([]);
+    const copiedIds = new Set(fragment.items.map(item => item.id));
+    const remaining = removeItems(board, copiedIds);
+    now.change(remaining);
+    now.select(remaining.items.filter(item => ids.has(item.id)).map(item => item.id));
   }
 
   function keyDown(event: KeyboardEvent) {
@@ -74,11 +81,22 @@ export function useSelectionClipboard(editor: ClipboardEditor) {
       if (localPaste) {
         if (localCopy) insert(localCopy);
         else editor.notice('Ainda não há uma seleção copiada nesta janela.');
-      } else if (key === 'd') {
-        const fragment = copySelection(editor.current(), new Set(editor.selected));
-        if (fragment) insert(fragment, true);
-        else editor.notice('Para duplicar uma seta, selecione também as duas formas ligadas.');
-      } else void copy(key === 'x').catch(error => editor.notice(String(error)));
+      } else if (key === 'd') duplicate();
+      else void copy(key === 'x').catch(error => editor.notice(String(error)));
+    } catch (error) {
+      editor.notice(error instanceof Error ? error.message : String(error));
+    }
+  }
+  // Groups and locks travel with the copy. Throws when the result exceeds the board limits.
+  function duplicate() {
+    const fragment = copySelection(editor.current(), new Set(editor.selected));
+    if (fragment) insert(fragment, true);
+    else editor.notice('Para duplicar uma seta, selecione também as duas formas ligadas.');
+  }
+  function duplicateSafely() {
+    if (editor.blocked() || !editor.selected.length) return;
+    try {
+      duplicate();
     } catch (error) {
       editor.notice(error instanceof Error ? error.message : String(error));
     }
@@ -93,5 +111,5 @@ export function useSelectionClipboard(editor: ClipboardEditor) {
     }
     return true;
   }
-  return { keyDown, pasteText };
+  return { keyDown, pasteText, duplicate: duplicateSafely };
 }

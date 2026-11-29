@@ -1,7 +1,9 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { Ref, PointerEvent as ReactPointerEvent } from 'react';
+import { Lock } from 'lucide-react';
 import { minMapFitZoom, bounds, edges, fit, removeItems, uid, world, zoomAt } from './model';
-import type { Board, Camera, Caption, Figure, Ink, Item, MindMap, Point, ShapeKind, Tool } from './model';
+import type { Board, Bounds, Camera, Caption, Figure, Ink, Item, MindMap, Picture, Point, ShapeKind, Tool } from './model';
+import { moveItems, protectedIds, unlockedIds, withGroups } from './groups';
 import { checkImageCapacity } from './archive';
 import { imageAsset, Scene } from './scene';
 import { branchMaps, descendants, graftBranch, moveBranch } from './map-branches';
@@ -28,6 +30,7 @@ export type CanvasActions = {
   zoom(factor: number): void;
   images(files: File[]): Promise<void>;
   edit(): void;
+  duplicate(): void;
   focusTopic(mapId: string, topicId: string, reveal?: boolean): void;
 };
 type Props = {
@@ -44,9 +47,12 @@ type Props = {
   tool: Tool;
   setTool: (v: Tool) => void;
   brush: Brush;
-  selected: string | null;
+  selected: string[];
   topicId?: string;
+  // Selecting an object selects its whole group.
   select: (v: string | null, topicId?: string) => void;
+  selectMany: (ids: string[]) => void;
+  toggle: (id: string) => void;
   onCreateMap: (at: Point) => void;
   onRenameTopic: (map: MindMap, topicId: string) => void;
   present: boolean;
@@ -57,20 +63,32 @@ type Gesture =
   | { type: 'pan'; id: number; at: Point; cam: Camera }
   | { type: 'pinch'; at: Point; distance: number; cam: Camera }
   | { type: 'ink'; id: number; item: Ink }
+  | { type: 'move'; id: number; start: Point; ids: string[]; dx: number; dy: number }
   | {
-      type: 'move' | 'resize';
+      type: 'resize';
       id: number;
       start: Point;
-      original: Exclude<Item, { kind: 'edge' }>;
-      item: Exclude<Item, { kind: 'edge' }>;
+      original: Figure | Picture;
+      item: Figure | Picture;
     }
   | { type: 'branch'; id: number; mapId: string; topicId: string; start: Point }
-  | { type: 'erase'; id: number; ids: Set<string> };
+  | { type: 'erase'; id: number; ids: Set<string>; warned: boolean };
 type Edit = { item: Caption | Figure; value: string; fresh: boolean };
 function gestureChanged(g: Gesture | null): boolean {
   if (g?.type === 'erase') return g.ids.size > 0;
-  if (g?.type === 'move' || g?.type === 'resize') return g.item !== g.original;
+  if (g?.type === 'move') return g.dx !== 0 || g.dy !== 0;
+  if (g?.type === 'resize') return g.item !== g.original;
   return g?.type === 'ink';
+}
+function union(boxes: (Bounds | undefined)[]): Bounds | undefined {
+  const known = boxes.filter((b): b is Bounds => !!b);
+  if (!known.length) return;
+  const x = Math.min(...known.map((b) => b.x)), y = Math.min(...known.map((b) => b.y));
+  return {
+    x, y,
+    w: Math.max(...known.map((b) => b.x + b.w)) - x,
+    h: Math.max(...known.map((b) => b.y + b.h)) - y,
+  };
 }
 function textChanged(edit: Edit | null): boolean {
   if (!edit) return false;
@@ -130,16 +148,17 @@ export function BoardCanvas(p: Props) {
   const clipboardBlocked = () => p.present || !!gesture.current || !!editRef.current || !!document.querySelector('[aria-modal=true]');
   const clipboard = useSelectionClipboard({
     current: p.current,
-    selected: p.selected ? [p.selected] : [],
+    selected: p.selected,
     change: p.change,
     destination: () => pointer.current ? toWorld(pointer.current) : camera.current,
     blocked: clipboardBlocked,
     select(ids) {
-      p.select(ids[0] ?? null);
+      p.selectMany(ids);
       p.setTool('select');
     },
     notice: p.notice,
   });
+  const primary = p.selected.length === 1 ? p.selected[0] : null;
   const atItem = (x: number, y: number) =>
     document.elementFromPoint(x, y)?.closest('[data-item]')?.getAttribute('data-item') ?? null;
   const changeItem = (b: Board, i: Item): Board => ({
@@ -147,7 +166,7 @@ export function BoardCanvas(p: Props) {
     items: b.items.map((v) => (v.id === i.id ? i : v)),
   });
   function topicSelection() {
-    const map = p.current().items.find(i => i.id === p.selected);
+    const map = p.current().items.find(i => i.id === primary);
     if (map?.kind === 'mind-map' && p.topicId) return { map, id: p.topicId };
   }
   function insertBranch(text: string, duplicate = false) {
@@ -155,6 +174,7 @@ export function BoardCanvas(p: Props) {
     const branch = fragment?.items[0];
     if (!fragment || branch?.kind !== 'mind-map' || fragment.items.length !== 1) throw new Error('Ramo inválido.');
     const b = p.current(), selected = topicSelection();
+    if (selected?.map.locked) throw new Error('Mapa bloqueado. Desbloqueie para colar ramos.');
     if (selected) {
       const source = selected.map.topics.find(t => t.id === selected.id)!;
       const result = graftBranch(selected.map, duplicate ? source.parentId ?? source.id : source.id, branch);
@@ -178,6 +198,10 @@ export function BoardCanvas(p: Props) {
       }
       const selected = topicSelection();
       if (!selected) return;
+      if (selected.map.locked && action !== 'copy') {
+        p.notice('Mapa bloqueado. Desbloqueie para recortar ou duplicar ramos.');
+        return;
+      }
       const items = branchMaps(selected.map, new Set([selected.id]));
       const text = branchPrefix + clipboardText({ items, assets: {} });
       if (action === 'duplicate') return insertBranch(text, true);
@@ -248,12 +272,10 @@ export function BoardCanvas(p: Props) {
     if (!g || !gestureChanged(g)) return b;
     if (g.type === 'ink') return { ...b, items: [...b.items, g.item] };
     if (g.type === 'erase') return removeItems(b, g.ids);
-    if (g.type === 'move' || g.type === 'resize') {
-      const item = b.items.find((i) => i.id === g.item.id);
-      if (!item || item.kind === 'edge') return b;
-      if (g.type === 'move') return changeItem(b, { ...item, x: g.item.x, y: g.item.y });
-      if ('w' in item && 'w' in g.item) return changeItem(b, { ...item, w: g.item.w, h: g.item.h });
-    }
+    if (g.type === 'move') return moveItems(b, g.ids, g.dx, g.dy);
+    if (g.type !== 'resize') return b;
+    const item = b.items.find((i) => i.id === g.item.id);
+    if (item && 'w' in item && !item.locked) return changeItem(b, { ...item, w: g.item.w, h: g.item.h });
     return b;
   }
   function finishGesture() {
@@ -335,9 +357,10 @@ export function BoardCanvas(p: Props) {
     images: (files) => insertImages(files),
     focusTopic, branchAction,
     edit() {
-      const i = p.current().items.find((i) => i.id === p.selected);
-      if (i?.kind === 'text' || i?.kind === 'shape') begin(i);
+      const i = p.current().items.find((i) => i.id === primary);
+      if ((i?.kind === 'text' || i?.kind === 'shape') && !i.locked) begin(i);
     },
+    duplicate: clipboard.duplicate,
   }));
   useLayoutEffect(() => {
     const el = host.current!;
@@ -397,8 +420,8 @@ export function BoardCanvas(p: Props) {
       }
       if (e.code === 'Space' && !editable(e.target) && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
-        if (!e.repeat && e.target instanceof Element && e.target.hasAttribute('data-topic') && p.selected)
-          spaceTap.current = { mapId: p.selected, id: e.target.getAttribute('data-topic')! };
+        if (!e.repeat && e.target instanceof Element && e.target.hasAttribute('data-topic') && primary)
+          spaceTap.current = { mapId: primary, id: e.target.getAttribute('data-topic')! };
         space.current = true;
         setMoving(true);
       }
@@ -466,11 +489,16 @@ export function BoardCanvas(p: Props) {
       window.removeEventListener('paste', paste);
     };
   });
-  function erase(id: string | null, ids: Set<string>) {
-    if (id && !ids.has(id)) {
-      ids.add(id);
-      setDraft(removeItems(p.current(), ids));
+  function erase(id: string | null, g: Extract<Gesture, { type: 'erase' }>) {
+    if (!id || g.ids.has(id)) return;
+    const b = p.current();
+    if (protectedIds(b.items).has(id)) {
+      if (!g.warned) p.notice('Objeto bloqueado. A borracha não o apaga.');
+      g.warned = true;
+      return;
     }
+    g.ids.add(id);
+    setDraft(removeItems(b, g.ids));
   }
   function pointerDown(e: ReactPointerEvent<SVGSVGElement>) {
     spaceTap.current = null;
@@ -482,7 +510,8 @@ export function BoardCanvas(p: Props) {
       w = toWorld(pos),
       b = p.current(),
       node = e.target as Element;
-    const id = node.closest('[data-item]')?.getAttribute('data-item') ?? null,
+    const id = node.closest('[data-item]')?.getAttribute('data-item') ??
+      node.closest('[data-lock-for]')?.getAttribute('data-lock-for') ?? null,
       item = b.items.find((i) => i.id === id);
     e.currentTarget.setPointerCapture(e.pointerId);
     if (e.pointerType === 'touch') touches.current.set(e.pointerId, pos);
@@ -506,13 +535,13 @@ export function BoardCanvas(p: Props) {
       return;
     }
     const toggle = node.closest('[data-toggle-topic]')?.getAttribute('data-toggle-topic');
-    if (p.tool === 'select' && toggle && item?.kind === 'mind-map') {
+    if (p.tool === 'select' && !e.shiftKey && toggle && item?.kind === 'mind-map') {
       p.onToggle(item, toggle);
       return;
     }
-    if (node.hasAttribute('data-resize') && p.selected) {
-      const selected = b.items.find((i) => i.id === p.selected);
-      if (selected?.kind === 'image' || selected?.kind === 'shape') {
+    if (node.hasAttribute('data-resize') && primary) {
+      const selected = b.items.find((i) => i.id === primary);
+      if ((selected?.kind === 'image' || selected?.kind === 'shape') && !selected.locked) {
         gesture.current = {
           type: 'resize',
           id: e.pointerId,
@@ -524,19 +553,33 @@ export function BoardCanvas(p: Props) {
       }
     }
     if (p.tool === 'select') {
-      const topicId = item?.kind === 'mind-map'
-        ? node.closest('[data-topic]')?.getAttribute('data-topic') ?? item.rootId
-        : undefined;
-      p.select(id, topicId);
-      if (id && topicId) focusTopic(id, topicId, false);
-      if (item?.kind === 'mind-map' && topicId && topicId !== item.rootId)
-        gesture.current = { type: 'branch', id: e.pointerId, mapId: item.id, topicId, start: pos };
-      else if (item && item.kind !== 'edge')
-        gesture.current = { type: 'move', id: e.pointerId, start: w, original: item, item };
-      else if (!id) {
+      const pan = () => {
         gesture.current = { type: 'pan', id: e.pointerId, at: pos, cam: camera.current };
         setMoving(true);
+      };
+      // Shift adds or removes an object (with its group) and keeps the rest of the selection.
+      if (e.shiftKey) {
+        if (id) p.toggle(id);
+        else pan();
+        return;
       }
+      // Dragging one object of a multiple selection moves the whole selection.
+      const keep = !!id && p.selected.length > 1 && p.selected.includes(id);
+      const topicId = item?.kind === 'mind-map' && !keep
+        ? node.closest('[data-topic]')?.getAttribute('data-topic') ?? item.rootId
+        : undefined;
+      if (!keep) p.select(id, topicId);
+      if (id && topicId) focusTopic(id, topicId, false);
+      const movable = unlockedIds(b, keep ? p.selected : id ? withGroups(b, [id]) : []);
+      const ids = b.items.filter(i => i.kind !== 'edge' && movable.has(i.id)).map(i => i.id);
+      // A locked object is selected but stays in place. Dragging over it moves the view instead.
+      if (item?.locked) pan();
+      // A topic drag moves its branch inside the map; the root moves the whole map.
+      else if (!keep && !item?.group && item?.kind === 'mind-map' && topicId && topicId !== item.rootId)
+        gesture.current = { type: 'branch', id: e.pointerId, mapId: item.id, topicId, start: pos };
+      else if (item && item.kind !== 'edge' && ids.length)
+        gesture.current = { type: 'move', id: e.pointerId, start: w, ids, dx: 0, dy: 0 };
+      else if (!id) pan();
       return;
     }
     if (p.tool === 'pen' || p.tool === 'marker') {
@@ -556,9 +599,9 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (p.tool === 'eraser') {
-      const ids = new Set<string>();
-      gesture.current = { type: 'erase', id: e.pointerId, ids };
-      erase(id, ids);
+      const g: Gesture = { type: 'erase', id: e.pointerId, ids: new Set(), warned: false };
+      gesture.current = g;
+      erase(id, g);
       p.select(null);
       return;
     }
@@ -651,15 +694,20 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (g.type === 'erase') {
-      erase(atItem(pos.x, pos.y), g.ids);
+      erase(atItem(pos.x, pos.y), g);
       return;
     }
-    const i = g.original,
-      dx = w.x - g.start.x,
+    const dx = w.x - g.start.x,
       dy = w.y - g.start.y;
+    if (g.type === 'move') {
+      g.dx = dx;
+      g.dy = dy;
+      setDraft(gestureChanged(g) ? moveItems(b, g.ids, dx, dy) : null);
+      return;
+    }
+    const i = g.original;
     if (dx === 0 && dy === 0) g.item = i;
-    else if (g.type === 'move') g.item = { ...i, x: i.x + dx, y: i.y + dy };
-    else if (i.kind === 'image' || i.kind === 'shape') {
+    else {
       const width = Math.max(20, i.w + dx);
       const height = i.kind === 'image'
         ? (width === i.w ? i.h : (i.h * width) / i.w)
@@ -682,12 +730,16 @@ export function BoardCanvas(p: Props) {
   const full = draft ?? p.board;
   const shown = p.projected ? { ...full, items: p.focusMode ? [p.projected] :
     full.items.map(i => i.id === p.projected!.id ? p.projected! : i) } : full;
-  const
-    selected = shown.items.find((i) => i.id === (source ?? p.selected));
+  const lines = edges(shown),
+    chosenIds = new Set(source ? [source] : p.selected),
+    chosen = shown.items.filter((i) => chosenIds.has(i.id)),
+    selected = chosen.length === 1 ? chosen[0] : undefined;
   const box =
-    !p.present && selected && (p.tool === 'select' || source)
-      ? bounds(selected, edges(shown))
+    !p.present && chosen.length && (p.tool === 'select' || source)
+      ? union(chosen.map((i) => bounds(i, lines)))
       : undefined;
+  const locks = protectedIds(shown.items);
+  const lockedSelection = chosen.length > 0 && chosen.every((i) => locks.has(i.id));
   const z = p.camera.zoom,
     tx = view.w / 2 - p.camera.x * z,
     ty = view.h / 2 - p.camera.y * z;
@@ -756,8 +808,13 @@ export function BoardCanvas(p: Props) {
           if (hit?.closest('[data-toggle-topic]')) return;
           const id = hit?.closest('[data-item]')?.getAttribute('data-item');
           const i = p.current().items.find((i) => i.id === id);
-          if (i?.kind === 'text' || i?.kind === 'shape') begin(i);
-          if (i?.kind === 'mind-map') {
+          if (!i) return;
+          if (i.locked) {
+            p.notice('Objeto bloqueado. Desbloqueie para editar.');
+            return;
+          }
+          if (i.kind === 'text' || i.kind === 'shape') begin(i);
+          if (i.kind === 'mind-map') {
             const topicId = hit?.closest('[data-topic]')?.getAttribute('data-topic') ?? i.rootId;
             p.onRenameTopic(i, topicId);
           }
@@ -785,26 +842,44 @@ export function BoardCanvas(p: Props) {
             board={shown}
             interactive={!p.present}
             focusedTopic={
-              !p.present && p.tool === 'select' && p.selected && p.topicId
-                ? { mapId: p.selected, topicId: p.topicId }
+              !p.present && p.tool === 'select' && primary && p.topicId
+                ? { mapId: primary, topicId: p.topicId }
                 : undefined
             }
           />
+          {!p.present && shown.items.map((i) => {
+            if (i.kind === 'edge' || !i.locked) return null;
+            const b = bounds(i);
+            if (!b) return null;
+            return (
+              <g
+                key={'lock-' + i.id}
+                data-lock-for={i.id}
+                className="lock-badge"
+                transform={`translate(${b.x + b.w} ${b.y}) scale(${1 / z})`}
+              >
+                <title>Bloqueado. Selecione e use Desbloquear (Ctrl+Shift+L).</title>
+                <circle r={11} fill="#fff" stroke="#7a8194" strokeWidth={1.5} />
+                <Lock x={-6.5} y={-6.5} size={13} color="#4b5468" strokeWidth={2.4} aria-hidden="true" />
+              </g>
+            );
+          })}
           {box && (
             <g>
               <rect
+                data-selection-box={chosen.length}
                 x={box.x - 5 / z}
                 y={box.y - 5 / z}
                 width={box.w + 10 / z}
                 height={box.h + 10 / z}
                 rx={3 / z}
                 fill="none"
-                stroke="#5766df"
+                stroke={lockedSelection ? '#7a8194' : '#5766df'}
                 strokeWidth={1.5 / z}
                 strokeDasharray={`${5 / z} ${4 / z}`}
                 pointerEvents="none"
               />
-              {!source && (selected?.kind === 'image' || selected?.kind === 'shape') && (
+              {!source && !selected?.locked && (selected?.kind === 'image' || selected?.kind === 'shape') && (
                 <rect
                   data-resize="true"
                   aria-label="Redimensionar"

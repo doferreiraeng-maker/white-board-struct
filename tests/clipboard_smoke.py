@@ -48,5 +48,21 @@ def check_selection_clipboard(browser, url):
         expect(shapes).to_have_count(1)
         source.keyboard.press("Control+z")
         expect(shapes).to_have_count(2)
+
+        # Ctrl+A copia os dois objetos como um grupo independente para a outra aula.
+        source.keyboard.press("Control+a")
+        source.keyboard.press("Control+g")
+        group = shapes.first.get_attribute("data-group")
+        assert group
+        previous = source.evaluate("navigator.clipboard.readText()")
+        source.keyboard.press("Control+c")
+        source.wait_for_function("async previous => (await navigator.clipboard.readText()) !== previous", arg=previous)
+        dest.bring_to_front()
+        dest.get_by_test_id("canvas").press("Control+v")
+        copies = dest.locator('[data-kind="shape"][data-group]')
+        expect(copies).to_have_count(2)
+        new_group = copies.first.get_attribute("data-group")
+        assert new_group and new_group != group
+        expect(copies.last).to_have_attribute("data-group", new_group)
     finally:
         ctx.close()

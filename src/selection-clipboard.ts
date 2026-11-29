@@ -1,6 +1,6 @@
 import { strFromU8, strToU8 } from 'fflate';
 import { MAX_ARCHIVE, checkBoardCapacity, pack, unpack } from './archive.ts';
-import { blank, contentBounds, initialCamera, uid, usedImageIds } from './model.ts';
+import { blank, contentBounds, dissolveSingleGroups, initialCamera, uid, usedImageIds } from './model.ts';
 import type { Board, Item, Point } from './model.ts';
 
 const PREFIX = 'WhiteboardStruct/selection-v1:';
@@ -48,11 +48,15 @@ export function pasteSelection(board: Board, fragment: Fragment, destination?: P
     assetIds.set(oldId, id);
     assets[id] = structuredClone(asset);
   }
-  const inserted = fragment.items.map((item): Item => {
+  // Each copy of a group is a new group. The lock travels with the copy.
+  const groupIds = new Map<string, string>();
+  for (const item of fragment.items)
+    if (item.kind !== 'edge' && item.group && !groupIds.has(item.group)) groupIds.set(item.group, uid());
+  const inserted = dissolveSingleGroups(fragment.items).map((item): Item => {
     const id = itemIds.get(item.id)!;
     if (item.kind === 'edge')
       return { ...item, id, from: itemIds.get(item.from)!, to: itemIds.get(item.to)! };
-    const position = { id, x: item.x + dx, y: item.y + dy };
+    const position = { id, x: item.x + dx, y: item.y + dy, ...(item.group && { group: groupIds.get(item.group)! }) };
     if (item.kind === 'image') return { ...item, ...position, asset: assetIds.get(item.asset)! };
     if (item.kind === 'mind-map') {
       const topicIds = new Map(item.topics.map((topic) => [topic.id, uid()]));

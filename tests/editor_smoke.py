@@ -13,6 +13,7 @@ from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
 from clipboard_smoke import check_selection_clipboard
+from groups_smoke import check_groups_and_locks, check_locked_map
 from activation_smoke import check_activation_queue
 from conflicts_smoke import check_file_conflicts, check_folder_conflicts
 from mind_map_smoke import check_branch_placement, check_layout_modes, check_visibility, check_branch_moves, check_mind_map, check_mind_map_keyboard, check_mind_map_touch
@@ -470,6 +471,8 @@ def main():
             browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None, args=["--no-sandbox", "--disable-dev-shm-usage"])
             run(browser, url, Path(tmp))
             check_selection_clipboard(browser, url)
+            check_groups_and_locks(browser, url)
+            check_locked_map(browser, url)
             check_history(browser, url)
             check_recovery(browser, url, PNG)
             check_recovery_folders(browser, url, ROOT / "tests" / "fixtures" / "whiteboardstruct-0.1.0.wbs")
@@ -487,7 +490,7 @@ def main():
             check_folder_conflicts(browser, url)
             check_touch_viewport(browser, url)
             browser.close()
-        print("Editor, histórico, recuperação, conflitos, biblioteca, clipboard e portabilidade verificados.")
+        print("Editor, histórico, recuperação, conflitos, biblioteca, clipboard, grupos, bloqueio e portabilidade verificados.")
     finally:
         server.terminate()
         server.wait(timeout=10)

@@ -62,7 +62,11 @@ function validMindMap(v: Record<string, unknown>): boolean {
 }
 function isItem(v: unknown): v is Item {
   if (!object(v) || !id(v.id)) return false;
-  if (v.kind === 'edge') return id(v.from) && id(v.to) && v.from !== v.to && color(v.color);
+  if (v.kind === 'edge')
+    return id(v.from) && id(v.to) && v.from !== v.to && color(v.color) &&
+      v.group === undefined && v.locked === undefined;
+  if ((v.group !== undefined && !id(v.group)) || (v.locked !== undefined && typeof v.locked !== 'boolean'))
+    return false;
   if (!point(v)) return false;
   if (v.kind === 'mind-map') return validMindMap(v);
   if (v.kind === 'ink')
