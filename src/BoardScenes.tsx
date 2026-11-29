@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { RefObject } from 'react';
+import { ChevronDown, ChevronUp, Image as ImageIcon, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { MAX_SCENE_TITLE } from './board-scenes';
-import type { BoardScene, Bounds } from './model';
+import type { Board, BoardScene, Bounds } from './model';
+import { createSceneThumbnailRenderer } from './scene';
 import { IconButton, Modal } from './ui';
 
 export type ScenePrompt = { kind: 'capture'; rect: Bounds } | { kind: 'rename'; scene: BoardScene };
@@ -35,8 +37,64 @@ export function SceneTitleDialog({ prompt, onClose, onSubmit }: {
   );
 }
 
-export function BoardScenesPanel({ scenes, onClose, onCapture, onLocate, onRename, onMove, onRemove }: {
-  scenes: readonly BoardScene[];
+function useVisiblePreviews(panel: RefObject<HTMLElement | null>, scenes: Board['scenes']) {
+  const [visible, setVisible] = useState(() => new Set<string>());
+  useEffect(() => {
+    const root = panel.current;
+    if (!root || !scenes?.length) return;
+    const targets = root.querySelectorAll<HTMLElement>('[data-scene-preview]');
+    const ids = new Set(scenes.map(s => s.id));
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(ids);
+      return;
+    }
+    setVisible(before => {
+      const keep = [...before].filter(id => ids.has(id));
+      return keep.length === before.size ? before : new Set(keep);
+    });
+    let active = true;
+    const observer = new IntersectionObserver(entries => {
+      if (!active) return;
+      setVisible(before => {
+        const next = new Set(before);
+        for (const entry of entries) {
+          const id = (entry.target as HTMLElement).dataset.scenePreview!;
+          if (entry.isIntersecting) next.add(id);
+          else next.delete(id);
+        }
+        return next.size === before.size && [...next].every(id => before.has(id)) ? before : next;
+      });
+    }, { root, rootMargin: '48px 0px' });
+    targets.forEach(target => observer.observe(target));
+    return () => { active = false; observer.disconnect(); };
+  }, [panel, scenes]);
+  return visible;
+}
+
+type DrawThumbnail = ReturnType<typeof createSceneThumbnailRenderer>;
+function ScenePreviewImage({ rect, draw }: { rect: Bounds; draw: DrawThumbnail }) {
+  const [image, setImage] = useState<{ rect: Bounds; draw: DrawThumbnail; url: string }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    let url: string | undefined;
+    void draw(rect, controller.signal).then(blob => {
+      if (!blob || controller.signal.aborted) return;
+      url = URL.createObjectURL(blob);
+      setImage({ rect, draw, url });
+    }).catch(() => { /* Keep the placeholder if a resource cannot be rendered. */ });
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [rect, draw]);
+
+  return image?.rect === rect && image.draw === draw
+    ? <img src={image.url} alt="" decoding="async" draggable={false} />
+    : <ImageIcon />;
+}
+
+export function BoardScenesPanel({ board, onClose, onCapture, onLocate, onRename, onMove, onRemove }: {
+  board: Board;
   onClose(): void;
   onCapture(): void;
   onLocate(scene: BoardScene): void;
@@ -44,6 +102,11 @@ export function BoardScenesPanel({ scenes, onClose, onCapture, onLocate, onRenam
   onMove(scene: BoardScene, offset: -1 | 1): void;
   onRemove(scene: BoardScene): void;
 }) {
+  const scenes = board.scenes ?? [];
+  const { items, assets, grid } = board;
+  const draw = useMemo(() => createSceneThumbnailRenderer({ items, assets, grid }), [items, assets, grid]);
+  const panel = useRef<HTMLElement>(null);
+  const visible = useVisiblePreviews(panel, board.scenes);
   const capture = useRef<HTMLButtonElement>(null);
   const locations = useRef(new Map<string, HTMLButtonElement>());
   const focusRow = (id?: string) => requestAnimationFrame(() => {
@@ -56,7 +119,7 @@ export function BoardScenesPanel({ scenes, onClose, onCapture, onLocate, onRenam
     focusRow(scenes[index].id);
   }
   return (
-    <section className="board-scenes" id="board-scenes" data-scenes-panel aria-labelledby="board-scenes-title"
+    <section className="board-scenes" id="board-scenes" data-scenes-panel ref={panel} aria-labelledby="board-scenes-title"
       onKeyDown={e => {
         const editorShortcut = (e.ctrlKey || e.metaKey) && ['s', 'z', 'y'].includes(e.key.toLowerCase());
         if (!editorShortcut) e.stopPropagation();
@@ -88,6 +151,9 @@ export function BoardScenesPanel({ scenes, onClose, onCapture, onLocate, onRenam
                     move(index, e.key === 'ArrowUp' ? -1 : 1);
                   }
                 }}>
+                <span className="scene-preview" data-scene-preview={s.id} aria-hidden="true">
+                  {visible.has(s.id) ? <ScenePreviewImage rect={s.rect} draw={draw} /> : <ImageIcon />}
+                </span>
                 <span className="scene-number" aria-hidden="true">{index + 1}</span>
                 <span className="scene-title">{s.title}</span>
               </button>

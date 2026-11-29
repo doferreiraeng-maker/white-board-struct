@@ -5,6 +5,13 @@ const maxSide = 8192;
 const maxPixels = 16 * 1024 * 1024;
 export type PngFrame = { x: number; y: number; width: number; height: number; scale: number };
 
+export function scenePreviewFrame({ x, y, w, h }: Bounds): PngFrame {
+  const width = 160, height = 96;
+  const scale = Math.min(2, width / w, height / h);
+  return { x, y, scale, width: Math.max(1, Math.min(width, Math.ceil(w * scale))),
+    height: Math.max(1, Math.min(height, Math.ceil(h * scale))) };
+}
+
 function fits({ width, height }: PngFrame) {
   return width <= maxSide && height <= maxSide && width * height <= maxPixels;
 }

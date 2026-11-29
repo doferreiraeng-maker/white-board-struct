@@ -40,7 +40,7 @@ def scene_file(photo_x=250):
     return wbs_file(data)
 
 
-def named_scenes_file():
+def named_scenes_file(extra_scenes=0):
     items = [
         dict(id="tinta", kind="ink", x=-50, y=-24, width=12, color="#ff0000", marker=False,
              points=[dict(x=0, y=0), dict(x=100, y=0)]),
@@ -57,6 +57,10 @@ def named_scenes_file():
         dict(id="vazia", title="Resolução", rect=dict(x=3000.25, y=4000.5, w=30.25, h=21.25)),
         dict(id="panorama", title="Panorama", rect=dict(x=-8000, y=-60, w=16000, h=80)),
     ]
+    scenes.extend(
+        dict(id=f"bloco-{i}", title=f"Bloco {i:02d}", rect=dict(x=6000 + i * 2000, y=3000, w=160, h=100))
+        for i in range(1, extra_scenes + 1)
+    )
     document = dict(format="WhiteboardStruct", version=3, camera=dict(x=4000, y=4000, zoom=2),
                     board=dict(id="png-cenas", created="2026-01-01T00:00:00Z", title="Aula de fundações",
                                grid=True, items=items, assets={"foto": "image/png"}, scenes=scenes))

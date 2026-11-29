@@ -21,6 +21,8 @@ Enquadre um trecho do quadro, abra **Cenas** junto aos controles de zoom e cliqu
 
 Na lista, use os controles de subir, descer, renomear e excluir. Com o foco no nome de uma cena, **Alt+↑** e **Alt+↓** também mudam a ordem. Essas edições podem ser desfeitas. As cenas não agrupam nem movem objetos, e excluí-las não apaga o conteúdo. **Salvar** e a exportação **Quadro editável (.wbs)** incluem todo o roteiro.
 
+As miniaturas mostram o mesmo recorte usado na exportação PNG, mesmo com a câmera em outra região. Elas são montadas conforme você percorre a lista e refletem as alterações do quadro. As imagens das miniaturas não são gravadas no .wbs.
+
 ### Exportar ou copiar uma imagem
 
 Abra **Exportar → Imagem PNG (.png)**. Em **Alcance**, escolha o quadro inteiro, a seleção atual ou uma das cenas salvas. Uma cena usa o retângulo que você registrou, independentemente do zoom e da posição atuais do quadro. Ela começa sem margem. Se você acrescentar margem, ela só recebe o fundo escolhido, sem trazer elementos de fora da cena.

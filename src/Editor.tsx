@@ -1428,7 +1428,7 @@ export function Editor({
           )}
         </div>
         {scenesOpen && !present && !outlineMap && !mode && (
-          <BoardScenesPanel scenes={board.scenes ?? []} onClose={closeScenes}
+          <BoardScenesPanel board={board} onClose={closeScenes}
             onCapture={captureScene} onLocate={locateScene} onRename={scene => setScenePrompt({ kind: 'rename', scene })}
             onMove={(scene, offset) => change(moveBoardScene(current(), scene.id, offset))}
             onRemove={scene => change(removeBoardScene(current(), scene.id))} />

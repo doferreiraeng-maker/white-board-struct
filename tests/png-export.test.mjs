@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { paintedInkBounds, pathData } from '../src/model.ts';
-import { planPng } from '../src/png-size.ts';
+import { planPng, scenePreviewFrame } from '../src/png-size.ts';
 import { exportPng } from '../src/storage.ts';
 
 test('o enquadramento PNG considera os limites reais de um traço curvo espesso em coordenadas negativas', () => {
@@ -26,6 +26,17 @@ test('a escala reduzida limita tanto o lado do canvas quanto a área de pixels a
     assert.ok(reduced.width >= (w + 128) * reduced.scale);
     assert.ok(reduced.height >= (h + 128) * reduced.scale);
   }
+});
+
+test('a miniatura preserva o retângulo, limita os dois eixos e não aloca um bitmap vazio', () => {
+  const rect = { x: -100, y: -66, w: 100, h: 80 };
+  assert.deepEqual(scenePreviewFrame(rect), { x: -100, y: -66, width: 120, height: 96, scale: 1.2 });
+  assert.deepEqual(scenePreviewFrame({ ...rect, w: 16000, h: 4 }),
+    { x: -100, y: -66, width: 160, height: 1, scale: 0.01 });
+  assert.deepEqual(scenePreviewFrame({ ...rect, w: 4, h: 16000 }),
+    { x: -100, y: -66, width: 1, height: 96, scale: 0.006 });
+  assert.deepEqual(scenePreviewFrame({ ...rect, w: 0.125, h: 0.25 }),
+    { x: -100, y: -66, width: 1, height: 1, scale: 2 });
 });
 
 test('o desktop recebe bytes PNG e propaga o cancelamento do diálogo', async () => {

@@ -5,6 +5,8 @@ from zipfile import ZipFile
 
 from playwright.sync_api import expect
 
+from png_smoke import named_scenes_file
+
 
 def button(where, name):
     return where.get_by_role("button", name=name, exact=True)
@@ -80,9 +82,13 @@ def check_scenes(browser, url, output):
         edit.get_by_label("Nome da cena").fill("Resolução de esforços")
         edit.get_by_label("Nome da cena").press("Enter")
         review = button(panel, "Ir para cena Revisão")
+        review_thumb = review.locator("img")
+        expect(review_thumb).to_be_visible()
+        review_image = review_thumb.get_attribute("src")
         review.press("Alt+ArrowUp")
         expect(order).to_have_text(["Enunciado", "Revisão", "Resolução de esforços"])
         expect(review).to_be_focused()
+        expect(review_thumb).to_have_attribute("src", review_image)
         review.press("Delete")
         expect(order).to_have_count(3)
         button(panel, "Excluir cena Revisão").click()
@@ -127,6 +133,7 @@ def check_scenes(browser, url, output):
         button(page, "Cenas").tap()
         panel = page.get_by_role("region", name="Cenas do quadro")
         expect(panel.locator(".scene-title")).to_have_text(["Enunciado", "Revisão", "Resolução de esforços"])
+        expect(panel.locator("img").first).to_be_visible()
         assert panel.evaluate("el => el.scrollWidth <= el.clientWidth")
         button(panel, "Ir para cena Revisão").tap()
         expect(panel).to_have_count(0)
@@ -140,3 +147,72 @@ def check_scenes(browser, url, output):
         }""", rect)
         assert all(gap > -1 for gap in position), position
         assert abs(position[0] - position[2]) < 1 and abs(position[1] - position[3]) < 1, position
+
+
+def sample_preview(image, points):
+    expect(image).to_be_visible()
+    return image.evaluate("""async (img, points) => {
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      return [canvas.width, canvas.height,
+        ...points.map(([x, y]) => Array.from(ctx.getImageData(x, y, 1, 1).data))];
+    }""", points)
+
+
+def check_scene_previews(browser, url):
+    with browser.new_context(viewport={"width": 1200, "height": 860}) as context:
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        open_file(page, url, named_scenes_file(extra_scenes=30))
+        canvas = page.get_by_test_id("canvas")
+        world = canvas.locator(":scope > g")
+        camera = world.get_attribute("transform")
+        assert canvas.locator('[data-item="tinta"]').bounding_box()["x"] < 0
+        toggle = button(page, "Cenas")
+        toggle.click()
+        panel = page.get_by_role("region", name="Cenas do quadro")
+        first = panel.locator('[data-scene-preview="resolucao"] img')
+        empty = panel.locator('[data-scene-preview="vazia"] img')
+        far = panel.locator('[data-scene-preview="bloco-30"] img')
+        assert sample_preview(first, [[96, 50], [105, 72]]) == [
+            120, 96, [255, 0, 0, 255], [32, 130, 103, 255]]
+        assert sample_preview(empty, [[10, 10]]) == [61, 43, [254, 254, 253, 255]]
+        expect(far).to_have_count(0)
+
+        first_url = first.get_attribute("src")
+        canvas.press("=")
+        expect(world).not_to_have_attribute("transform", camera)
+        expect(first).to_have_attribute("src", first_url)
+
+        button(panel, "Ir para cena Bloco 30").scroll_into_view_if_needed()
+        expect(far).to_be_visible()
+        expect(first).to_have_count(0)
+        resolve = button(panel, "Ir para cena Resolução").first
+        resolve.click()
+        expect(panel).to_have_count(0)
+
+        button(page, "Caneta").click()
+        toggle.click()
+        sample = [[29, 29]]
+        before = sample_preview(first, sample)
+        old_preview = first.get_attribute("src")
+        p1, p2 = canvas.evaluate("""svg => {
+          const m = svg.querySelector(':scope > g').getScreenCTM();
+          return [-85, -65].map(x => { const p = new DOMPoint(x, -42).matrixTransform(m); return [p.x, p.y]; });
+        }""")
+        page.mouse.move(*p1)
+        page.mouse.down()
+        page.mouse.move(*p2, steps=10)
+        page.mouse.up()
+        expect(first).not_to_have_attribute("src", old_preview)
+        assert sample_preview(first, sample) == [120, 96, [57, 74, 208, 255]]
+        painted = first.get_attribute("src")
+        button(page, "Desfazer").click()
+        expect(first).not_to_have_attribute("src", painted)
+        assert sample_preview(first, sample) == before
+        assert not errors, errors
