@@ -433,10 +433,8 @@ export async function restoreDraft(space: Workspace, meta: DraftMeta): Promise<O
   return { ...doc, recovery: meta, entry: meta.entry, libraryId: meta.libraryId, origin: meta.origin };
 }
 
-export async function exportPackage(name: string, bytes: Uint8Array<ArrayBuffer>) {
-  if (native())
-    return call<boolean>('export_board', bytes, { 'x-board-name': encodeURIComponent(name) });
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+function download(name: string, data: Blob) {
+  const url = URL.createObjectURL(data);
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
@@ -445,4 +443,16 @@ export async function exportPackage(name: string, bytes: Uint8Array<ArrayBuffer>
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
   return true;
+}
+
+export async function exportPackage(name: string, bytes: Uint8Array<ArrayBuffer>) {
+  if (native())
+    return call<boolean>('export_board', bytes, { 'x-board-name': encodeURIComponent(name) });
+  return download(name, new Blob([bytes], { type: 'application/octet-stream' }));
+}
+
+export async function exportPng(name: string, image: Blob) {
+  if (native())
+    return call<boolean>('export_png', new Uint8Array(await image.arrayBuffer()), { 'x-board-name': encodeURIComponent(name) });
+  return download(name, image);
 }

@@ -125,22 +125,36 @@ fn raw<'a>(request: &'a Request<'_>) -> Result<&'a [u8]> {
 fn header<'a>(request: &'a Request<'_>, key: &str) -> Result<&'a str> {
     request.headers().get(key).ok_or("Cabeçalho ausente.")?.to_str().map_err(message)
 }
-#[tauri::command]
-async fn export_board(app: AppHandle, request: Request<'_>) -> Result<bool> {
-    let name = percent_decode_str(header(&request, "x-board-name")?).decode_utf8().map_err(message)?;
-    let bytes = raw(&request)?;
-    let choice = app.dialog().file().set_title("Exportar quadro").set_file_name(name.as_ref())
-        .add_filter("Quadro WhiteboardStruct", &["wbs"]).blocking_save_file();
+enum ExportFormat { Board, Png }
+
+fn export_file(app: &AppHandle, request: &Request<'_>, format: ExportFormat) -> Result<bool> {
+    let name = percent_decode_str(header(request, "x-board-name")?).decode_utf8().map_err(message)?;
+    let bytes = raw(request)?;
+    let (extension, label, title) = match format {
+        ExportFormat::Board => ("wbs", "Quadro WhiteboardStruct", "Exportar quadro"),
+        ExportFormat::Png if bytes.starts_with(b"\x89PNG\r\n\x1a\n") => ("png", "Imagem PNG", "Exportar imagem"),
+        ExportFormat::Png => return Err("Imagem PNG inválida.".into()),
+    };
+    let choice = app.dialog().file().set_title(title).set_file_name(name.as_ref())
+        .add_filter(label, &[extension]).blocking_save_file();
     if let Some(choice) = choice {
         let mut path = choice.into_path().map_err(message)?;
-        let has_extension = path.extension().is_some_and(|s| s.eq_ignore_ascii_case("wbs"));
-        if !has_extension { path.set_extension("wbs"); }
+        let has_extension = path.extension().is_some_and(|s| s.eq_ignore_ascii_case(extension));
+        if !has_extension { path.set_extension(extension); }
         // The dialog only confirmed replacement of the exact selected filename.
         let replace = has_extension && path.exists();
         atomic_write(&path, bytes, replace)?;
         return Ok(true);
     }
     Ok(false)
+}
+#[tauri::command]
+async fn export_board(app: AppHandle, request: Request<'_>) -> Result<bool> {
+    export_file(&app, &request, ExportFormat::Board)
+}
+#[tauri::command]
+async fn export_png(app: AppHandle, request: Request<'_>) -> Result<bool> {
+    export_file(&app, &request, ExportFormat::Png)
 }
 fn main() {
     #[cfg(target_os = "linux")]
@@ -165,7 +179,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![workspace_options, open_workspace, remember_workspace, boards::list_boards, boards::read_board,
-            boards::load_board, boards::write_board, export_board,
+            boards::load_board, boards::write_board, export_board, export_png,
             activation::next_open_request, activation::read_open_request, activation::finish_open_request,
             recovery::list_drafts, recovery::read_draft, recovery::write_draft, recovery::remove_draft])
         .run(tauri::generate_context!()).expect("Falha ao iniciar WhiteboardStruct");

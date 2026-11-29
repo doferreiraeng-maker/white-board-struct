@@ -9,11 +9,17 @@ Quadro branco infinito do OpenStruct para aulas, reuniões e apresentações. A 
 3. Desenhe com a caneta e o marca-texto. Escolha uma cor da paleta ou uma cor personalizada, ajuste o traço e use a borracha para apagar objetos. Clique com a ferramenta Texto para escrever. Um duplo clique na seleção permite editar textos e rótulos.
 4. Em **Fluxograma**, escolha Processo, Decisão ou Início / fim e clique no quadro. Para ligar duas formas, escolha **Conectar** e clique na origem e no destino. A seta acompanha as formas quando são movidas.
 5. Use **Inserir imagem**, arraste um arquivo para o quadro ou cole uma imagem com **Ctrl+V**. A seleção permite mover objetos e redimensionar imagens e formas pela alça inferior direita.
-6. Clique em **Salvar**. O quadro aparece na biblioteca da pasta selecionada. **Exportar** grava uma cópia portátil. Na outra máquina, use **Abrir arquivo** e **Salvar** para incluí-la na biblioteca de destino.
+6. Clique em **Salvar**. O quadro aparece na biblioteca da pasta selecionada. **Exportar → Quadro editável (.wbs)** grava uma cópia portátil. Na outra máquina, use **Abrir arquivo** e **Salvar** para incluí-la na biblioteca de destino.
 
 A roda do mouse aplica zoom sobre o cursor. A mão, a tecla Espaço com arraste ou o botão do meio deslocam a vista. Em telas de toque, dois dedos movem a vista e ajustam o zoom. O modo **Apresentar** amplia a área visível e oculta as ferramentas de edição.
 
 Cada traço, arraste, passagem da borracha ou edição de texto concluída ocupa um passo em **Desfazer**. **Esc** cancela a edição em andamento. Ao voltar ao conteúdo da última gravação, o indicador volta a **Salvo na pasta**. Você pode navegar e sair do quadro livremente. Para reabri-lo com o novo enquadramento, clique em **Salvar** depois de ajustar a vista.
+
+### Exportar ou copiar uma imagem
+
+Abra **Exportar → Imagem PNG (.png)**. Escolha o quadro inteiro ou a seleção atual, a escala de 1× ou 2×, a margem e o fundo. **Transparente** também remove os pontos da grade. As dimensões aparecem antes de salvar. Se o quadro for muito grande para a escala pedida, o diálogo oferece uma escala reduzida.
+
+**Copiar como imagem** usa as mesmas opções de **Salvar PNG**, para colar a resolução em slides ou mensagens. Se a área de transferência não aceitar imagens, salve o arquivo pelo mesmo diálogo. **Ctrl+C** no quadro continua copiando objetos editáveis.
 
 ### Agrupar e bloquear objetos
 
@@ -31,7 +37,7 @@ Use **Renomear tópico**, **F2** ou um duplo clique para editar o nome. No campo
 
 Arraste a raiz para mover o mapa inteiro. Para mover um ramo com seus descendentes, solte-o no centro de outro tópico para torná-lo filho, ou na faixa superior ou inferior para posicioná-lo entre os irmãos. A prévia indica o destino. Pelo teclado, use o menu **Operações do ramo** para mover acima ou abaixo, promover, rebaixar ou escolher outro pai. Com o tópico em foco, **Alt+↑/↓** reordena e **Alt+←/→** promove ou rebaixa.
 
-Com o foco num tópico abaixo da raiz, **Ctrl+C** copia o ramo e **Ctrl+D** duplica ao lado do original. **Ctrl+V** cola como filho do tópico selecionado, ou cria um mapa em um quadro sem mapa selecionado. Entre quadros na mesma janela, **Colar ramo como filho** também recupera a última cópia local. Criar, renomear e mover são ações de **Desfazer**. **Salvar** e **Exportar** incluem todo o mapa no arquivo `.wbs`.
+Com o foco num tópico abaixo da raiz, **Ctrl+C** copia o ramo e **Ctrl+D** duplica ao lado do original. **Ctrl+V** cola como filho do tópico selecionado, ou cria um mapa em um quadro sem mapa selecionado. Entre quadros na mesma janela, **Colar ramo como filho** também recupera a última cópia local. Criar, renomear e mover são ações de **Desfazer**. **Salvar** e a exportação editável incluem todo o mapa no arquivo `.wbs`.
 
 Selecione um mapa e clique em **Tópicos** para editar a mesma hierarquia em lista. As setas percorrem as linhas visíveis. **Enter** cria uma linha e **Ctrl+Enter** cria um subtópico. **F2** renomeia. Use **Alt+↑/↓** para reordenar e **Alt+←/→** para promover ou rebaixar. **Voltar ao mapa** preserva o tópico selecionado e o estado dos ramos.
 
@@ -49,7 +55,7 @@ Use **Ctrl+F** no quadro para localizar um tópico por nome. Cada resultado most
 
 Após um segundo de pausa na edição, o editor guarda um rascunho local com o quadro inteiro, as imagens e o enquadramento. Isso inclui o texto ainda aberto para digitação. **Rascunho recuperável às…** confirma que a gravação terminou. Uma falha aparece no editor com a opção **Tentar novamente**.
 
-Se o aplicativo fechar inesperadamente, abra a mesma biblioteca. Em **Rascunhos de recuperação**, confira o título e o horário e escolha **Restaurar** para retomar a aula. O rascunho continua disponível até você salvar o quadro ou descartar a edição. **Salvar** grava o arquivo da biblioteca. **Exportar** gera uma cópia portátil.
+Se o aplicativo fechar inesperadamente, abra a mesma biblioteca. Em **Rascunhos de recuperação**, confira o título e o horário e escolha **Restaurar** para retomar a aula. O rascunho continua disponível até você salvar o quadro ou descartar a edição. **Salvar** grava o arquivo da biblioteca. **Exportar → Quadro editável (.wbs)** gera uma cópia portátil.
 
 | Ação | Atalho |
 | --- | --- |

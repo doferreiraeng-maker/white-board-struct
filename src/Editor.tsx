@@ -64,6 +64,7 @@ import type { DraftStatus } from './recovery';
 import { checkBoardCapacity, filename, pack } from './archive';
 import { FileProblem, writeCopy } from './file-conflicts';
 import { FileConflictDialog } from './FileConflictDialog';
+import { ExportDialog } from './ExportDialog';
 import type { FileConflict } from './FileConflictDialog';
 import { exportPackage, importPackage, openWorkspace } from './storage';
 import type { OpenBoard, Workspace } from './storage';
@@ -210,6 +211,7 @@ export function Editor({
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [outlineId, setOutlineId] = useState<string>();
   const [outlinePaste, setOutlinePaste] = useState<OutlinePaste>();
+  const [exportDoc, setExportDoc] = useState<{ board: Board; selected: string[] }>();
   const outlineTree = useRef<HTMLDivElement>(null);
   const [topicPrompt, setTopicPrompt] = useState<TopicPrompt | null>(null);
   const [exit, setExit] = useState<Destination | null>(null),
@@ -565,6 +567,11 @@ export function Editor({
       notice(errorMessage(error));
     }
   }
+  function openExport() {
+    if (lock.current || exportDoc) return;
+    flush();
+    setExportDoc({ board: current(), selected: selection });
+  }
   async function persist(mode: 'save' | 'copy' | 'export' = 'save', target = space): Promise<boolean> {
     if (lock.current) return false;
     flush();
@@ -745,14 +752,15 @@ export function Editor({
   }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || help || exit || conflict || topicPrompt || outlinePaste || (e.target instanceof Element && e.target.closest('dialog'))) return;
+      if (e.defaultPrevented || help || exit || conflict || topicPrompt || outlinePaste || exportDoc || (e.target instanceof Element && e.target.closest('dialog'))) return;
       const target = e.target instanceof Element ? e.target : null,
         editing = !!target?.closest('input,textarea,select,[contenteditable=true]'),
         cmd = e.ctrlKey || e.metaKey;
       const focusedTopic = topic && target?.getAttribute('data-topic') === topic.id ? topic : undefined;
       if (cmd && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        void persist(e.shiftKey ? 'export' : 'save');
+        if (e.shiftKey) openExport();
+        else void persist();
         return;
       }
       if (outlineMap && !editing && e.key === 'Escape') {
@@ -983,7 +991,7 @@ export function Editor({
               className="btn quiet export-button"
               aria-label="Exportar"
               title="Exportar quadro (Ctrl+Shift+S)"
-              onClick={() => void persist('export')}
+              onClick={openExport}
               disabled={!!busy}
             >
               <ArrowDownToLine /> <span>Exportar</span>
@@ -1449,6 +1457,13 @@ export function Editor({
           requestAnimationFrame(() => canvas.current?.focusTopic(item.id, topic.id));
         }} />
       )}
+      {exportDoc && <ExportDialog board={exportDoc.board} selected={exportDoc.selected}
+        onExportBoard={() => persist('export')}
+        onClose={() => setExportDoc(undefined)}
+        onExported={() => {
+          setExportDoc(undefined);
+          notice('Imagem PNG exportada.');
+        }} />}
       {outlinePaste && (
         <OutlinePasteDialog text={outlinePaste.text}
           destination={pasteMap && 'topicId' in outlinePaste

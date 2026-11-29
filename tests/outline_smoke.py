@@ -129,6 +129,7 @@ def check_outline(browser, url, output):
         assert listed == drawn
         with page.expect_download() as exported:
             button(page, "Exportar").click()
+            button(page, "Exportar .wbs").click()
         path = output / exported.value.suggested_filename
         exported.value.save_as(path)
         with ZipFile(path) as archive:

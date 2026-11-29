@@ -301,18 +301,41 @@ export function dissolveSingleGroups(items: Item[]): Item[] {
     return plain as Item;
   });
 }
+function* inkSegments(points: Point[]): Generator<{ end: Point; control?: Point }> {
+  for (let n = 1; n < points.length - 1; n++) {
+    const control = points[n], next = points[n + 1];
+    yield { control, end: { x: (control.x + next.x) / 2, y: (control.y + next.y) / 2 } };
+  }
+  const last = points[points.length - 1];
+  yield { end: points.length === 1 ? { x: last.x + 0.01, y: last.y } : last };
+}
 export function pathData(ink: Ink): string {
   const pts = ink.points;
   if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y} l 0.01 0`;
   const d = [`M ${pts[0].x} ${pts[0].y}`];
-  for (let n = 1; n < pts.length - 1; n++) {
-    const a = pts[n],
-      b = pts[n + 1];
-    d.push(`Q ${a.x} ${a.y} ${(a.x + b.x) / 2} ${(a.y + b.y) / 2}`);
+  for (const { end, control } of inkSegments(pts)) {
+    d.push(control ? `Q ${control.x} ${control.y} ${end.x} ${end.y}` : `L ${end.x} ${end.y}`);
   }
-  const last = pts[pts.length - 1];
-  d.push(`L ${last.x} ${last.y}`);
   return d.join(' ');
+}
+export function paintedInkBounds(ink: Ink): Bounds {
+  let start = ink.points[0];
+  let left = start.x, right = start.x, top = start.y, bottom = start.y;
+  const extreme = (from: number, control: number, to: number) => {
+    const t = (from - control) / (from - 2 * control + to);
+    return t > 0 && t < 1 ? (1 - t) ** 2 * from + 2 * (1 - t) * t * control + t ** 2 * to : to;
+  };
+  for (const { end, control } of inkSegments(ink.points)) {
+    const x = control ? extreme(start.x, control.x, end.x) : end.x;
+    const y = control ? extreme(start.y, control.y, end.y) : end.y;
+    left = Math.min(left, x, end.x);
+    right = Math.max(right, x, end.x);
+    top = Math.min(top, y, end.y);
+    bottom = Math.max(bottom, y, end.y);
+    start = end;
+  }
+  const pad = ink.width / 2;
+  return { x: ink.x + left - pad, y: ink.y + top - pad, w: right - left + ink.width, h: bottom - top + ink.width };
 }
 const center = (b: Bounds) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 function anchor(figure: Figure, towards: Point): Point {
