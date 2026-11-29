@@ -36,6 +36,7 @@ import {
   LockOpen,
   ListTree,
   ListOrdered,
+  LassoSelect,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { DesktopOpen } from './DesktopOpen';
@@ -204,6 +205,7 @@ export function Editor({
   const [entry, setEntry] = useState(initial.entry),
     file = useRef(initial.entry);
   const [tool, setTool] = useState<Tool>('pen'),
+    [lasso, setLasso] = useState(false),
     [brush, setBrush] = useState<Brush>({ color: colors[1][1], width: 4, size: 30, shape: 'process' });
   const [selection, setSelection] = useState<string[]>([]),
     [selectedTopic, setSelectedTopic] = useState<string>(),
@@ -421,6 +423,7 @@ export function Editor({
   }
   function activate(next: Tool | 'image') {
     canvas.current?.finish();
+    if (next !== 'select') setLasso(false);
     if (next === 'image') {
       imageInput.current?.click();
       return;
@@ -957,9 +960,10 @@ export function Editor({
         return;
       }
       if (e.key === 'Escape') {
+        const preserveTool = canvas.current?.hasTemporaryLasso();
         canvas.current?.cancel();
         selectItem(null);
-        setTool('select');
+        if (!preserveTool) setTool('select');
         if (focusedTopic) {
           e.preventDefault();
           selectTool.current?.focus();
@@ -1232,6 +1236,7 @@ export function Editor({
           onCamera={onCanvasCamera}
           tool={tool}
           setTool={setTool}
+          lasso={lasso}
           brush={brush}
           selected={selection}
           topicId={topic?.id}
@@ -1273,11 +1278,27 @@ export function Editor({
                   </button>
                 </div>
               ))}
+              <div className="rail-slot rail-divider">
+                <button
+                  type="button"
+                  className={'rail-button ' + (lasso ? 'active' : '')}
+                  aria-label="Laço de seleção"
+                  aria-pressed={lasso}
+                  title="Laço de seleção"
+                  onClick={() => {
+                    canvas.current?.finish();
+                    setTool('select');
+                    setLasso((value) => !value);
+                  }}
+                >
+                  <LassoSelect size={21} />
+                </button>
+              </div>
             </div>
-            {(showColor || (chosen.length > 0 && tool === 'select')) && (
+            {(showColor || chosen.length > 0) && (
               <div className="property-bar">
-                <div className="property-name" title={tool === 'select' ? selectionName : undefined}>
-                  {tool === 'select' ? selectionName : activeName}
+                <div className="property-name" title={chosen.length > 0 ? selectionName : undefined}>
+                  {chosen.length > 0 ? selectionName : activeName}
                 </div>
                 {tool === 'select' && anyLocked && (
                   <span className="lock-state" role="status">

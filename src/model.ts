@@ -413,6 +413,97 @@ export function bounds(item: Item, lines?: Map<string, [Point, Point]>): Bounds 
   }
   return { x: item.x, y: item.y, w: item.w, h: item.h };
 }
+function orient(a: Point, b: Point, c: Point) {
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+function segmentsCross(a: Point, b: Point, c: Point, d: Point) {
+  const ab1 = orient(a, b, c),
+    ab2 = orient(a, b, d),
+    cd1 = orient(c, d, a),
+    cd2 = orient(c, d, b);
+  const on = (p: Point, q: Point, r: Point) =>
+    Math.abs(orient(p, q, r)) < 1e-9 &&
+    r.x >= Math.min(p.x, q.x) - 1e-9 &&
+    r.x <= Math.max(p.x, q.x) + 1e-9 &&
+    r.y >= Math.min(p.y, q.y) - 1e-9 &&
+    r.y <= Math.max(p.y, q.y) + 1e-9;
+  return (ab1 * ab2 < 0 && cd1 * cd2 < 0) || on(a, b, c) || on(a, b, d) || on(c, d, a) || on(c, d, b);
+}
+function inside(point: Point, polygon: Point[]) {
+  let yes = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i], b = polygon[j];
+    if ((a.y > point.y) !== (b.y > point.y) && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) yes = !yes;
+  }
+  return yes;
+}
+function segmentIntersectsPolygon([a, b]: [Point, Point], polygon: Point[]) {
+  return inside(a, polygon) || inside(b, polygon) ||
+    polygon.some((p, i) => segmentsCross(a, b, p, polygon[(i + 1) % polygon.length]));
+}
+export function selectRectangle(
+  items: Item[],
+  rect: Bounds,
+  lines?: Map<string, [Point, Point]>,
+): string[] {
+  const corners = [
+    { x: rect.x, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y + rect.h },
+    { x: rect.x, y: rect.y + rect.h },
+  ];
+  return items.filter((item) => {
+    if (item.kind === 'edge') {
+      const line = lines?.get(item.id);
+      return !!line && segmentIntersectsPolygon(line, corners);
+    }
+    const b = bounds(item);
+    return b && b.x <= rect.x + rect.w && b.x + b.w >= rect.x && b.y <= rect.y + rect.h && b.y + b.h >= rect.y;
+  }).map((item) => item.id);
+}
+export function selectLasso(items: Item[], polygon: Point[], lines?: Map<string, [Point, Point]>): string[] {
+  if (polygon.length < 3) return [];
+  return items.filter((item) => {
+    if (item.kind === 'edge') {
+      const line = lines?.get(item.id);
+      return !!line && segmentIntersectsPolygon(line, polygon);
+    }
+    if (item.kind === 'ink') {
+      return (
+        item.points.some((p) => inside({ x: item.x + p.x, y: item.y + p.y }, polygon)) ||
+        item.points.some(
+          (p, i) =>
+            i > 0 &&
+            polygon.some((q, n) =>
+              segmentsCross(
+                { x: item.x + item.points[i - 1].x, y: item.y + item.points[i - 1].y },
+                { x: item.x + p.x, y: item.y + p.y },
+                q,
+                polygon[(n + 1) % polygon.length],
+              ),
+            ),
+        )
+      );
+    }
+    const b = bounds(item, lines);
+    if (!b) return false;
+    const corners = [
+      { x: b.x, y: b.y },
+      { x: b.x + b.w, y: b.y },
+      { x: b.x + b.w, y: b.y + b.h },
+      { x: b.x, y: b.y + b.h },
+    ];
+    return (
+      corners.some((p) => inside(p, polygon)) ||
+      polygon.some((p) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) ||
+      corners.some((p, i) =>
+        polygon.some((q, n) =>
+          segmentsCross(p, corners[(i + 1) % corners.length], q, polygon[(n + 1) % polygon.length]),
+        ),
+      )
+    );
+  }).map((item) => item.id);
+}
 export function contentBounds(items: Item[]): Bounds | undefined {
   let left = Infinity,
     top = Infinity,
