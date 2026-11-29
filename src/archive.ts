@@ -34,11 +34,13 @@ const color = (v: unknown) => typeof v === 'string' && /^#[a-f\d]{6}$/i.test(v);
 const positive = (v: unknown, max: number) => number(v) && v > 0 && v <= max;
 function isTopic(v: unknown): v is MindMapTopic {
   return object(v) && id(v.id) && (v.parentId === null || id(v.parentId)) &&
+    (v.layoutMode === undefined || v.layoutMode === 'org' || v.layoutMode === 'list') &&
     (v.collapsed === undefined || typeof v.collapsed === 'boolean') &&
     (v.side === undefined || v.side === 'right' || v.side === 'left') &&
     string(v.label, MAX_MIND_MAP_LABEL) && !!v.label.trim();
 }
 function validMindMap(v: Record<string, unknown>): boolean {
+  if (v.layoutMode !== undefined && !['radial', 'org', 'list'].some(mode => mode === v.layoutMode)) return false;
   if (!id(v.rootId) || !Array.isArray(v.topics) || v.topics.length > MAX_MIND_MAP_TOPICS || !v.topics.every(isTopic))
     return false;
   const root = v.topics.find((topic) => topic.id === v.rootId);

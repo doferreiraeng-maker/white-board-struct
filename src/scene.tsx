@@ -107,7 +107,7 @@ function MindMapGlyph({ map, activeTopic, interactive }: {
               <g data-toggle-topic={topic.id} role="button"
                 aria-label={topic.collapsed ? `Expandir ${topic.label}, ${counts.get(topic.id)} descendentes ocultos` : `Recolher ${topic.label}`}
                 aria-expanded={!topic.collapsed} style={{ cursor: 'pointer' }}
-                transform={`translate(${x + w <= 0 ? -32 : w} ${h / 2 - 10})`}>
+                transform={`translate(${(map.layoutMode ?? 'radial') === 'radial' && x + w <= 0 ? -32 : w} ${h / 2 - 10})`}>
                 <rect width="32" height="20" rx="8" fill="#eef0ff" stroke={mapLink} />
                 <text x="16" y="14" textAnchor="middle" fontSize="12">{topic.collapsed ? '+' + counts.get(topic.id) : '−'}</text>
               </g>
