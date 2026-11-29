@@ -66,6 +66,8 @@ import {
 } from './model';
 import type { Board, BoardScene, Bounds, Camera, MindMap, Point, ShapeKind, Tool } from './model';
 import { groupItems, groupOf, moveItems, setLocked, ungroupItems, unlockedIds, withGroups } from './groups';
+import { reorderStack, stackingLabels } from './stacking';
+import type { StackAction } from './stacking';
 import { createHistory, hasUnsavedContent, markSaved, record, step } from './history';
 import type { BoardHistory } from './history';
 import { DraftWriter } from './recovery';
@@ -637,6 +639,17 @@ export function Editor({
     }
     change(next);
   }
+  function moveInStack(action: StackAction) {
+    const result = reorderStack(current(), selection, action);
+    if ('board' in result) {
+      change(result.board);
+      return;
+    }
+    if (result.reason === 'locked') notice('Desbloqueie os objetos selecionados para alterar a sobreposição.');
+    else if (result.reason === 'no-objects') notice('As setas ficam atrás dos objetos. Selecione um objeto para reordenar.');
+    else notice(action === 'forward' || action === 'front'
+      ? 'A seleção já está na frente.' : 'A seleção já está no fundo.');
+  }
   function toggleLock() {
     const b = current(), next = setLocked(b, selection, !anyLocked);
     if (next === b) return;
@@ -953,7 +966,9 @@ export function Editor({
         endView();
         return;
       }
-      if (editing) return;
+      const historyKey = cmd && ['z', 'y'].includes(e.key.toLowerCase());
+      // The stack menu changes the board, not a field with a separate edit history.
+      if (editing && !(historyKey && target?.classList.contains('stack-select'))) return;
       if (cmd && e.key.toLowerCase() === 'f' && !outlineMap) {
         e.preventDefault();
         startView('search');
@@ -970,7 +985,7 @@ export function Editor({
         }
         return;
       }
-      if (cmd && ['z', 'y'].includes(e.key.toLowerCase())) {
+      if (historyKey) {
         e.preventDefault();
         history(e.shiftKey || e.key.toLowerCase() === 'y');
         return;
@@ -1505,6 +1520,18 @@ export function Editor({
                         </IconButton>
                       </>
                     )}
+                    <select
+                      className="stack-select"
+                      aria-label="Sobreposição"
+                      title="Ordem de sobreposição dos objetos"
+                      value=""
+                      onChange={event => moveInStack(event.target.value as StackAction)}
+                    >
+                      <option value="" disabled>Sobreposição</option>
+                      {Object.entries(stackingLabels).map(([action, label]) =>
+                        <option key={action} value={action}>{label}</option>
+                      )}
+                    </select>
                     <IconButton label="Duplicar" title="Duplicar (Ctrl+D)" onClick={() => canvas.current?.duplicate()}>
                       <CopyPlus size={16} />
                     </IconButton>

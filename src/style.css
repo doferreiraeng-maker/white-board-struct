@@ -853,6 +853,16 @@ kbd {
   opacity: 0.4;
   cursor: not-allowed;
 }
+.stack-select {
+  min-height: 30px;
+  max-width: 100%;
+  margin: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  color: inherit;
+  font-size: 13px;
+}
 .selection-actions .unlock-button {
   color: #fff;
   background: #4b5468;
