@@ -96,7 +96,7 @@ Se o aplicativo fechar inesperadamente, abra a mesma biblioteca. Em **Rascunhos 
 | Enquadrar os objetos / ajustar zoom | 0 / + e − |
 | Sair da apresentação | Esc |
 
-Para reutilizar conteúdo em outra aula, copie a seleção, abra a aula de destino e posicione o cursor sobre o quadro antes de colar. As imagens acompanham a cópia. Uma seta acompanha suas duas formas quando ambas são copiadas. Se o sistema bloquear o recorte, os originais permanecem no quadro. Use **Ctrl+Alt+V** para colar a cópia local em outra aula aberta na mesma janela.
+Para reutilizar conteúdo em outra aula, copie a seleção, abra a aula de destino e posicione o cursor sobre o quadro antes de colar. As imagens acompanham a cópia e ficam incorporadas ao arquivo da aula de destino. Ao copiar os membros de um grupo, eles são colados juntos em um novo grupo, independente do original. Uma seta só acompanha a cópia se suas duas formas forem copiadas, mesmo que você não selecione a seta separadamente. **Ctrl+D** duplica a seleção no mesmo quadro, e **Ctrl+Z** remove essa duplicata em uma única ação. Se o sistema bloquear o recorte, os originais permanecem no quadro. Use **Ctrl+Alt+V** para colar a cópia local em outra aula aberta na mesma janela.
 
 ## Arquivo portátil
 
