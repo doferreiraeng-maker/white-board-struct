@@ -4,7 +4,13 @@ import { minMapFitZoom, bounds, edges, fit, removeItems, uid, world, zoomAt } fr
 import type { Board, Camera, Caption, Figure, Ink, Item, MindMap, Point, ShapeKind, Tool } from './model';
 import { checkImageCapacity } from './archive';
 import { imageAsset, Scene } from './scene';
+import { branchMaps, descendants, graftBranch, moveBranch } from './map-branches';
+import type { Placement } from './map-branches';
+import { clipboardText, pasteSelection, readClipboardText } from './selection-clipboard';
 import { useSelectionClipboard } from './use-selection-clipboard';
+
+const branchPrefix = 'WhiteboardStruct/branch-v1:';
+let localBranch = '';
 
 export const shapeNames: Record<ShapeKind, string> = {
   process: 'Processo',
@@ -17,6 +23,7 @@ export type CanvasActions = {
   cancel(): void;
   hasPending(): boolean;
   snapshot(): Board;
+  branchAction(action: 'copy' | 'paste' | 'duplicate'): void;
   fit(map?: MindMap): void;
   zoom(factor: number): void;
   images(files: File[]): Promise<void>;
@@ -54,6 +61,7 @@ type Gesture =
       original: Exclude<Item, { kind: 'edge' }>;
       item: Exclude<Item, { kind: 'edge' }>;
     }
+  | { type: 'branch'; id: number; mapId: string; topicId: string; start: Point }
   | { type: 'erase'; id: number; ids: Set<string> };
 type Edit = { item: Caption | Figure; value: string; fresh: boolean };
 function gestureChanged(g: Gesture | null): boolean {
@@ -80,6 +88,7 @@ export function BoardCanvas(p: Props) {
     [source, setSource] = useState<string | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null),
     editRef = useRef<Edit | null>(null);
+  const [drop, setDrop] = useState<{ label: string; placement: Placement; rect: DOMRect } | null>(null);
   const pending = draft !== null || textChanged(edit);
   useLayoutEffect(() => {
     p.onPendingChange(pending);
@@ -114,12 +123,13 @@ export function BoardCanvas(p: Props) {
     return { x: client.x - r.left, y: client.y - r.top };
   };
   const toWorld = (client: Point) => world(local(client), camera.current, view);
+  const clipboardBlocked = () => p.present || !!gesture.current || !!editRef.current || !!document.querySelector('[aria-modal=true]');
   const clipboard = useSelectionClipboard({
     current: p.current,
     selected: p.selected ? [p.selected] : [],
     change: p.change,
     destination: () => pointer.current ? toWorld(pointer.current) : camera.current,
-    blocked: () => p.present || !!gesture.current || !!editRef.current || !!document.querySelector('[aria-modal=true]'),
+    blocked: clipboardBlocked,
     select(ids) {
       p.select(ids[0] ?? null);
       p.setTool('select');
@@ -132,6 +142,68 @@ export function BoardCanvas(p: Props) {
     ...b,
     items: b.items.map((v) => (v.id === i.id ? i : v)),
   });
+  function topicSelection() {
+    const map = p.current().items.find(i => i.id === p.selected);
+    if (map?.kind === 'mind-map' && p.topicId) return { map, id: p.topicId };
+  }
+  function insertBranch(text: string, duplicate = false) {
+    const fragment = readClipboardText(text.slice(branchPrefix.length));
+    const branch = fragment?.items[0];
+    if (!fragment || branch?.kind !== 'mind-map' || fragment.items.length !== 1) throw new Error('Ramo inválido.');
+    const b = p.current(), selected = topicSelection();
+    if (selected) {
+      const source = selected.map.topics.find(t => t.id === selected.id)!;
+      const result = graftBranch(selected.map, duplicate ? source.parentId ?? source.id : source.id, branch);
+      const map = duplicate && source.parentId ? moveBranch(result.map, result.id, source.id, 'below') : result.map;
+      p.change(changeItem(b, map));
+      p.select(map.id, result.id);
+      requestAnimationFrame(() => focusTopic(map.id, result.id));
+    } else {
+      const result = pasteSelection(b, fragment, pointer.current ? toWorld(pointer.current) : camera.current);
+      p.change(result.board);
+      p.select(result.ids[0]);
+      p.setTool('select');
+    }
+  }
+  function branchAction(action: 'copy' | 'paste' | 'duplicate' | 'cut') {
+    try {
+      if (action === 'paste') {
+        if (localBranch) insertBranch(localBranch);
+        else p.notice('Copie um ramo primeiro ou use Ctrl+V para colar da área de transferência.');
+        return;
+      }
+      const selected = topicSelection();
+      if (!selected) return;
+      const items = branchMaps(selected.map, new Set([selected.id]));
+      const text = branchPrefix + clipboardText({ items, assets: {} });
+      if (action === 'duplicate') return insertBranch(text, true);
+      localBranch = text;
+      const board = p.current(), svg = area.current;
+      void navigator.clipboard.writeText(text).then(() => {
+        if (action !== 'cut' || !svg?.isConnected || board !== p.current() ||
+            document.activeElement?.getAttribute('data-topic') !== selected.id) return;
+        const ids = descendants(selected.map, selected.id);
+        const parent = selected.map.topics.find(t => t.id === selected.id)?.parentId;
+        if (!parent) return;
+        p.change(changeItem(board, { ...selected.map, topics: selected.map.topics.filter(t => !ids.has(t.id)) }));
+        p.select(selected.map.id, parent);
+        requestAnimationFrame(() => focusTopic(selected.map.id, parent));
+      }).catch(() => p.notice('Ramo disponível nesta janela. Use Colar ramo.'));
+    } catch (error) { p.notice(String(error)); }
+  }
+  function dropAt(mapId: string, topicId: string, x: number, y: number) {
+    const node = document.elementFromPoint(x, y)?.closest('[data-topic]');
+    if (node?.closest('[data-item]')?.getAttribute('data-item') !== mapId) return;
+    const target = node!.getAttribute('data-topic')!;
+    const rect = node!.getBoundingClientRect();
+    const fraction = (y - rect.top) / rect.height;
+    const placement = fraction < 0.25 ? 'above' : fraction > 0.75 ? 'below' : 'child';
+    const map = p.current().items.find(i => i.id === mapId);
+    if (map?.kind !== 'mind-map') return;
+    const next = moveBranch(map, topicId, target, placement);
+    if (next === map) return;
+    return { next, placement, rect, label: node!.getAttribute('aria-label') ?? '' } as const;
+  }
   function withText(b: Board, e: Edit | null): Board {
     if (!e || !textChanged(e)) return b;
     const value = e.value.trimEnd();
@@ -158,6 +230,7 @@ export function BoardCanvas(p: Props) {
   }
   function resetGesture() {
     gesture.current = null;
+    setDrop(null);
     setDraft(null);
     setMoving(false);
   }
@@ -256,7 +329,7 @@ export function BoardCanvas(p: Props) {
     fit: (map) => setCamera(map ? fit([map], view, minMapFitZoom) : fit(p.current().items, view)),
     zoom: (factor) => setCamera(zoomAt(camera.current, factor, { x: view.w / 2, y: view.h / 2 }, view)),
     images: (files) => insertImages(files),
-    focusTopic,
+    focusTopic, branchAction,
     edit() {
       const i = p.current().items.find((i) => i.id === p.selected);
       if (i?.kind === 'text' || i?.kind === 'shape') begin(i);
@@ -297,6 +370,16 @@ export function BoardCanvas(p: Props) {
       target instanceof Element &&
       !!target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),dialog,[role=dialog]');
     const down = (e: KeyboardEvent) => {
+      if (!editable(e.target) && !clipboardBlocked() && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey &&
+          e.target instanceof Element && e.target.hasAttribute('data-topic')) {
+        const selection = topicSelection();
+        const key = e.key.toLowerCase();
+        if (selection && selection.id !== selection.map.rootId && ['c', 'd', 'x'].includes(key)) {
+          e.preventDefault();
+          branchAction(key === 'x' ? 'cut' : key === 'c' ? 'copy' : 'duplicate');
+          return;
+        }
+      }
       if (!editable(e.target)) clipboard.keyDown(e);
       // Some desktop webviews deliver a native paste only to an editable element.
       if (
@@ -337,7 +420,15 @@ export function BoardCanvas(p: Props) {
         e.preventDefault();
         area.current?.focus({ preventScroll: true });
       }
-      if (clipboard.pasteText(e.clipboardData?.getData('text/plain') ?? '')) {
+      const text = e.clipboardData?.getData('text/plain') ?? '';
+      if (text.startsWith(branchPrefix)) {
+        e.preventDefault();
+        if (!clipboardBlocked()) {
+          try { insertBranch(text); } catch (error) { p.notice(String(error)); }
+        }
+        return;
+      }
+      if (clipboard.pasteText(text)) {
         e.preventDefault();
         return;
       }
@@ -386,6 +477,7 @@ export function BoardCanvas(p: Props) {
     if (touches.current.size >= 2) {
       const [a, b] = [...touches.current.values()];
       setDraft(null);
+      setDrop(null);
       setMoving(true);
       gesture.current = {
         type: 'pinch',
@@ -420,7 +512,9 @@ export function BoardCanvas(p: Props) {
         : undefined;
       p.select(id, topicId);
       if (id && topicId) focusTopic(id, topicId, false);
-      if (item && item.kind !== 'edge')
+      if (item?.kind === 'mind-map' && topicId && topicId !== item.rootId)
+        gesture.current = { type: 'branch', id: e.pointerId, mapId: item.id, topicId, start: pos };
+      else if (item && item.kind !== 'edge')
         gesture.current = { type: 'move', id: e.pointerId, start: w, original: item, item };
       else if (!id) {
         gesture.current = { type: 'pan', id: e.pointerId, at: pos, cam: camera.current };
@@ -514,6 +608,10 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (g.id !== e.pointerId) return;
+    if (g.type === 'branch') {
+      setDrop(dropAt(g.mapId, g.topicId, pos.x, pos.y) ?? null);
+      return;
+    }
     if (g.type === 'pan') {
       setCamera({
         ...g.cam,
@@ -557,6 +655,10 @@ export function BoardCanvas(p: Props) {
     const wasTouch = touches.current.delete(e.pointerId);
     const g = gesture.current;
     if (!g || (g.type === 'pinch' ? !wasTouch : g.id !== e.pointerId)) return;
+    if (g.type === 'branch' && !cancelled && Math.hypot(e.clientX - g.start.x, e.clientY - g.start.y) > 4) {
+      const hit = dropAt(g.mapId, g.topicId, e.clientX, e.clientY);
+      if (hit) p.change(changeItem(p.current(), hit.next));
+    }
     if (cancelled) resetGesture();
     else finishGesture();
   }
@@ -592,6 +694,11 @@ export function BoardCanvas(p: Props) {
         Setas percorrem tópicos. Tab cria um filho. Enter cria um irmão, e Shift mais Enter cria acima.
         F2 renomeia o tópico. Escape volta às ferramentas.
       </span>
+      {drop && <div className="branch-drop" role="status" style={{ left: drop.rect.left,
+        top: drop.placement === 'below' ? drop.rect.bottom : drop.rect.top,
+        width: drop.rect.width, height: drop.placement === 'child' ? drop.rect.height : 3 }}>
+        <span>{{ child: 'Filho de', above: 'Acima de', below: 'Abaixo de' }[drop.placement]} {drop.label}</span>
+      </div>}
       <svg
         ref={area}
         data-testid="canvas"

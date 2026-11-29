@@ -23,7 +23,9 @@ Com o foco em um tópico, use **Tab** para criar um filho, **Enter** para inseri
 
 Use **Renomear tópico**, **F2** ou um duplo clique para editar o nome. No campo de título, **Enter** confirma, **Shift+Enter** quebra a linha e **Esc** cancela. Os comandos de criação e renomeação também ficam na barra do tópico selecionado para mouse ou toque.
 
-Arraste qualquer tópico com a ferramenta Selecionar para mover o mapa inteiro. Criar, renomear e mover são ações de **Desfazer**. **Salvar** e **Exportar** incluem todo o mapa no arquivo `.wbs`.
+Arraste a raiz para mover o mapa inteiro. Para mover um ramo com seus descendentes, solte-o no centro de outro tópico para torná-lo filho, ou na faixa superior ou inferior para posicioná-lo entre os irmãos. A prévia indica o destino. Pelo teclado, use o menu **Operações do ramo** para mover acima ou abaixo, promover, rebaixar ou escolher outro pai. Com o tópico em foco, **Alt+↑/↓** reordena e **Alt+←/→** promove ou rebaixa.
+
+Com o foco num tópico abaixo da raiz, **Ctrl+C** copia o ramo e **Ctrl+D** duplica ao lado do original. **Ctrl+V** cola como filho do tópico selecionado, ou cria um mapa em um quadro sem mapa selecionado. Entre quadros na mesma janela, **Colar ramo como filho** também recupera a última cópia local. Criar, renomear e mover são ações de **Desfazer**. **Salvar** e **Exportar** incluem todo o mapa no arquivo `.wbs`.
 
 ### Recuperar uma aula interrompida
 

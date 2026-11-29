@@ -1232,3 +1232,22 @@ dialog .conflict-error { margin-top: 10px; color: #9d2724; }
   opacity: 0;
   pointer-events: none;
 }
+
+.branch-drop {
+  position: fixed;
+  pointer-events: none;
+  z-index: 5;
+  border: 2px solid #394ad0;
+  background: #394ad025;
+}
+.branch-drop span {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  white-space: nowrap;
+  background: #394ad0;
+  color: white;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.topic-choices select { max-width: 100%; min-height: 34px; }
