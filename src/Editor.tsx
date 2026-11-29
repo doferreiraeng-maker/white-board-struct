@@ -35,6 +35,7 @@ import {
   Lock,
   LockOpen,
   ListTree,
+  ListOrdered,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { DesktopOpen } from './DesktopOpen';
@@ -46,6 +47,9 @@ import { placementNames } from './map-placement';
 import type { PlacementAction } from './map-placement';
 import { MapLayoutDialog } from './MapLayoutDialog';
 import { BoardCanvas } from './BoardCanvas';
+import { BoardScenesPanel, SceneTitleDialog } from './BoardScenes';
+import type { ScenePrompt } from './BoardScenes';
+import { addBoardScene, moveBoardScene, removeBoardScene, renameBoardScene } from './board-scenes';
 import { OutlinePasteDialog } from './OutlinePasteDialog';
 import { TopicOutline, focusOutlineTopic } from './TopicOutline';
 import { insertOutline } from './map-outline';
@@ -55,7 +59,7 @@ import {
   appendMindMapTopic, colors, createMindMap, findDirectionalMindMapTopic, insertMindMapSibling,
   isMindMapDirection, MAX_MIND_MAP_LABEL, MAX_MIND_MAP_TOPICS, removeItems, renameMindMapTopic, uid,
 } from './model';
-import type { Board, Camera, MindMap, Point, ShapeKind, Tool } from './model';
+import type { Board, BoardScene, Camera, MindMap, Point, ShapeKind, Tool } from './model';
 import { groupItems, groupOf, moveItems, setLocked, ungroupItems, unlockedIds, withGroups } from './groups';
 import { createHistory, hasUnsavedContent, markSaved, record, step } from './history';
 import type { BoardHistory } from './history';
@@ -212,6 +216,9 @@ export function Editor({
   const [outlineId, setOutlineId] = useState<string>();
   const [outlinePaste, setOutlinePaste] = useState<OutlinePaste>();
   const [exportDoc, setExportDoc] = useState<{ board: Board; selected: string[] }>();
+  const [scenesOpen, setScenesOpen] = useState(false);
+  const [scenePrompt, setScenePrompt] = useState<ScenePrompt>();
+  const scenesButton = useRef<HTMLButtonElement>(null);
   const outlineTree = useRef<HTMLDivElement>(null);
   const [topicPrompt, setTopicPrompt] = useState<TopicPrompt | null>(null);
   const [exit, setExit] = useState<Destination | null>(null),
@@ -306,6 +313,29 @@ export function Editor({
   function flush() {
     canvas.current?.finish();
     applyTitle();
+  }
+  function captureScene() {
+    flush();
+    const rect = canvas.current?.captureView();
+    if (rect) setScenePrompt({ kind: 'capture', rect });
+    else notice('Não foi possível capturar esta vista. Ajuste o enquadramento do quadro.');
+  }
+  function saveScene(title: string) {
+    if (!scenePrompt) return;
+    const b = current();
+    change(scenePrompt.kind === 'capture'
+      ? addBoardScene(b, title, scenePrompt.rect)
+      : renameBoardScene(b, scenePrompt.scene.id, title));
+    setScenePrompt(undefined);
+  }
+  function closeScenes() {
+    setScenesOpen(false);
+    scenesButton.current?.focus({ preventScroll: true });
+  }
+  function locateScene(scene: BoardScene) {
+    flush();
+    setScenesOpen(false);
+    canvas.current?.frameScene(scene.rect);
   }
   function history(forward = false) {
     canvas.current?.cancel();
@@ -403,6 +433,7 @@ export function Editor({
     requestedTopicFocus.current = { mapId: map.id, topicId: imported.firstId };
   }
   function startView(next: 'focus' | 'search') {
+    setScenesOpen(false);
     if (!prior.current) prior.current = { camera: cam.current, selected: selection, topic: selectedTopic, tool };
     setMode(next);
     setQuery('');
@@ -737,6 +768,7 @@ export function Editor({
     canvas.current?.finish();
     setSelection([]);
     setOutlineId(undefined);
+    setScenesOpen(false);
     setPresent(on);
     if (on) {
       const req = document.documentElement.requestFullscreen?.();
@@ -752,7 +784,7 @@ export function Editor({
   }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || help || exit || conflict || topicPrompt || outlinePaste || exportDoc || (e.target instanceof Element && e.target.closest('dialog'))) return;
+      if (e.defaultPrevented || help || exit || conflict || topicPrompt || outlinePaste || exportDoc || scenePrompt || (e.target instanceof Element && e.target.closest('dialog'))) return;
       const target = e.target instanceof Element ? e.target : null,
         editing = !!target?.closest('input,textarea,select,[contenteditable=true]'),
         cmd = e.ctrlKey || e.metaKey;
@@ -925,7 +957,7 @@ export function Editor({
   }
   return (
     <main className={'editor' + (present ? ' presenting' : '')}>
-      <DesktopOpen space={space} ready={!busy && !exit && !conflict && !help} open={requestLeave} notice={notice} />
+      <DesktopOpen space={space} ready={!busy && !exit && !conflict && !help && !scenePrompt} open={requestLeave} notice={notice} />
       {!present && (
         <header className="editor-header">
           <div className="doc-identity">
@@ -1381,12 +1413,26 @@ export function Editor({
           >
             <Expand />
           </IconButton>
+          {!present && !mode && (
+            <button className="btn quiet scene-toggle" type="button" ref={scenesButton}
+              aria-label="Cenas" title="Cenas do quadro" aria-expanded={scenesOpen}
+              aria-controls={scenesOpen ? 'board-scenes' : undefined}
+              onClick={() => scenesOpen ? closeScenes() : setScenesOpen(true)}>
+              <ListOrdered /> <span>Cenas</span>
+            </button>
+          )}
           {!present && (
             <IconButton label="Atalhos do teclado" onClick={() => setHelp(true)}>
               <CircleHelp />
             </IconButton>
           )}
         </div>
+        {scenesOpen && !present && !outlineMap && !mode && (
+          <BoardScenesPanel scenes={board.scenes ?? []} onClose={closeScenes}
+            onCapture={captureScene} onLocate={locateScene} onRename={scene => setScenePrompt({ kind: 'rename', scene })}
+            onMove={(scene, offset) => change(moveBoardScene(current(), scene.id, offset))}
+            onRemove={scene => change(removeBoardScene(current(), scene.id))} />
+        )}
       </div>
       <input
         type="file"
@@ -1464,6 +1510,9 @@ export function Editor({
           setExportDoc(undefined);
           notice('Imagem PNG exportada.');
         }} />}
+      {scenePrompt && (
+        <SceneTitleDialog prompt={scenePrompt} onClose={() => setScenePrompt(undefined)} onSubmit={saveScene} />
+      )}
       {outlinePaste && (
         <OutlinePasteDialog text={outlinePaste.text}
           destination={pasteMap && 'topicId' in outlinePaste

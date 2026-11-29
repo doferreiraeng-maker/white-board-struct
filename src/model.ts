@@ -42,6 +42,7 @@ export type MindMap = Protection & Point & {
 };
 export type Item = Ink | Caption | Figure | Picture | Edge | MindMap;
 export type Asset = { mime: string; bytes: Uint8Array<ArrayBuffer> };
+export type BoardScene = { id: string; title: string; rect: Bounds };
 export type Board = {
   title: string;
   id: string;
@@ -49,6 +50,7 @@ export type Board = {
   grid: boolean;
   items: Item[];
   assets: Record<string, Asset>;
+  scenes?: BoardScene[];
 };
 export type BoardDocument = { board: Board; camera: Camera };
 export const initialCamera: Camera = { x: 0, y: 0, zoom: 1 };

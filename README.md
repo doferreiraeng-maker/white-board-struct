@@ -15,6 +15,12 @@ A roda do mouse aplica zoom sobre o cursor. A mão, a tecla Espaço com arraste 
 
 Cada traço, arraste, passagem da borracha ou edição de texto concluída ocupa um passo em **Desfazer**. **Esc** cancela a edição em andamento. Ao voltar ao conteúdo da última gravação, o indicador volta a **Salvo na pasta**. Você pode navegar e sair do quadro livremente. Para reabri-lo com o novo enquadramento, clique em **Salvar** depois de ajustar a vista.
 
+### Organizar um roteiro com cenas
+
+Enquadre um trecho do quadro, abra **Cenas** junto aos controles de zoom e clique em **Capturar vista atual**. Dê um nome ao trecho, como **Enunciado**, **Resolução** ou **Revisão**. Clique no nome da cena para voltar à região salva, mesmo em uma janela de outra proporção.
+
+Na lista, use os controles de subir, descer, renomear e excluir. Com o foco no nome de uma cena, **Alt+↑** e **Alt+↓** também mudam a ordem. Essas edições podem ser desfeitas. As cenas não agrupam nem movem objetos, e excluí-las não apaga o conteúdo. **Salvar** e a exportação **Quadro editável (.wbs)** incluem todo o roteiro.
+
 ### Exportar ou copiar uma imagem
 
 Abra **Exportar → Imagem PNG (.png)**. Escolha o quadro inteiro ou a seleção atual, a escala de 1× ou 2×, a margem e o fundo. **Transparente** também remove os pontos da grade. As dimensões aparecem antes de salvar. Se o quadro for muito grande para a escala pedida, o diálogo oferece uma escala reduzida.
@@ -92,7 +98,7 @@ Também é possível usar **Abrir arquivo** com uma aula em andamento. O editor 
 
 ### Contrato do formato .wbs
 
-Quadros sem mapas mentais são gravados no formato **v1**, usado pela versão 0.1.0 do aplicativo. Quadros com mapas usam o formato **v2**. O número em `board.json` identifica a estrutura dos dados e evolui independentemente da versão do aplicativo.
+Quadros sem mapas mentais nem cenas são gravados no formato **v1**, usado pela versão 0.1.0 do aplicativo. Quadros com mapas mas sem cenas usam o formato **v2**. Quadros com cenas usam **v3**. O número em `board.json` identifica a estrutura dos dados e evolui independentemente da versão do aplicativo.
 
 | Entrada do ZIP | Contrato da v1 |
 | --- | --- |
@@ -104,7 +110,9 @@ O leitor v1 aceita a ausência da grade (ligada), da câmera (centro em 0, 0 e z
 
 A v2 mantém o envelope do pacote e acrescenta o objeto `mind-map` em `board.items`. O mapa contém `id`, `x` e `y` (centro do tema no quadro), `rootId` e `topics`. Cada tópico contém `id`, `label` e `parentId`. A raiz usa `parentId: null`. Os demais tópicos têm um pai do mesmo mapa e a ordem dos irmãos segue o vetor `topics`. Um mapa aceita até 500 tópicos com rótulos de até 72 caracteres. Mapas exigem um leitor v2. Quadros v1 reabrem com seus objetos e conexões originais.
 
-Os objetos, exceto as setas, aceitam dois campos opcionais nas duas versões. `group` guarda o ID do grupo de um nível ao qual o objeto pertence. `locked: true` indica um objeto bloqueado. Um leitor que ignore esses campos abre a aula com todo o conteúdo. Por isso, eles não exigem uma nova versão do formato.
+A v3 acrescenta `board.scenes`. Cada cena tem um `id` único no roteiro, um `title` de até 180 caracteres e um retângulo `rect` no quadro, com `x`, `y`, `w` e `h`. A ordem do vetor é a ordem do roteiro. As regiões podem se sobrepor e não contêm cópias nem referências a objetos do quadro. Quadros v1 e v2 abrem com a lista vazia. A versão v3 evita que um leitor antigo descarte o roteiro ao salvar a aula.
+
+Os objetos, exceto as setas, aceitam dois campos opcionais em todas as versões. `group` guarda o ID do grupo de um nível ao qual o objeto pertence. `locked: true` indica um objeto bloqueado. Um leitor que ignore esses campos abre a aula com todo o conteúdo. Por isso, eles não exigem uma nova versão do formato.
 
 Um campo opcional pode permanecer na v1 quando tiver um valor padrão e puder ser ignorado por um leitor anterior sem perder conteúdo da aula. Um novo tipo de objeto, uma mudança de significado ou um vínculo que um leitor anterior perderia exige uma nova versão. Ao introduzi-la, mantenha o normalizador da versão anterior e teste a migração com os arquivos históricos. O leitor verifica a versão antes de carregar as imagens.
 

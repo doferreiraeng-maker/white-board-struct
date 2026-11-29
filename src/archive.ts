@@ -1,7 +1,8 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { UnzipFileFilter, Zippable } from 'fflate';
 import { minMapFitZoom, defaultGrid, initialCamera, MAX_MIND_MAP_LABEL, MAX_MIND_MAP_TOPICS, mindMapChildren, withBranchSides, usedImageIds } from './model.ts';
-import type { Asset, Board, BoardDocument, Camera, Item, MindMapTopic } from './model.ts';
+import type { Asset, Board, BoardDocument, BoardScene, Camera, Item, MindMapTopic } from './model.ts';
+import { isSceneRect, MAX_SCENE_TITLE } from './board-scenes.ts';
 
 export const EXT = '.wbs';
 export const MAX_ARCHIVE = 128 * 1024 * 1024;
@@ -91,6 +92,11 @@ function isItem(v: unknown): v is Item {
 function validCamera(v: unknown): v is Camera {
   return object(v) && number(v.x) && number(v.y) && number(v.zoom) && v.zoom >= minMapFitZoom && v.zoom <= 12;
 }
+function validScenes(v: unknown): v is BoardScene[] {
+  const scene = (s: unknown): s is BoardScene => object(s) && id(s.id) &&
+    string(s.title, MAX_SCENE_TITLE) && !!s.title.trim() && isSceneRect(s.rect);
+  return Array.isArray(v) && v.every(scene) && new Set(v.map(s => s.id)).size === v.length;
+}
 export function validImage(bytes: Uint8Array, mime: string) {
   if (mime === 'image/png') return [137, 80, 78, 71, 13, 10, 26, 10].every((n, i) => bytes[i] === n);
   if (mime === 'image/jpeg') return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
@@ -162,14 +168,16 @@ export function checkImageCapacity(board: Board, additionalBytes = 0) {
   return ids;
 }
 function writeManifest(board: Board, camera: Camera, assets: Record<string, string>) {
-  const { id, title, created, grid, items } = board;
+  const { id, title, created, grid, items, scenes } = board;
   const maps = items.filter((item) => item.kind === 'mind-map');
   if (!maps.every(isItem)) throw broken();
+  if (scenes && !validScenes(scenes)) throw broken();
+  const hasScenes = !!scenes?.length;
   const bytes = strToU8(
     JSON.stringify({
       format: FORMAT,
-      version: maps.length ? 2 : 1,
-      board: { id, title, created, grid, items, assets },
+      version: hasScenes ? 3 : maps.length ? 2 : 1,
+      board: { id, title, created, grid, items, assets, ...(hasScenes ? { scenes } : {}) },
       camera,
     }),
   );
@@ -232,16 +240,17 @@ function readManifest(raw: Uint8Array) {
   if (!object(manifest) || manifest.format !== FORMAT) throw broken();
   const version = manifest.version;
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) throw broken();
-  if (version === 1 || version === 2) return normalizeManifest(manifest, version);
+  if (version === 1 || version === 2 || version === 3) return normalizeManifest(manifest, version);
   throw new Error(`O formato .wbs v${version} precisa de uma versão mais recente do WhiteboardStruct.`);
 }
 
-function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2) {
+function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2 | 3) {
   const b = manifest.board;
   if (!object(b)) throw broken();
   const grid = b.grid === undefined ? defaultGrid : b.grid;
   const media = b.assets === undefined ? {} : b.assets;
   const camera = manifest.camera === undefined ? { ...initialCamera } : manifest.camera;
+  const scenes = version === 3 ? b.scenes : [];
   if (
     !id(b.id) ||
     !string(b.title, 180) ||
@@ -255,12 +264,14 @@ function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2) {
     !validCamera(camera)
   )
     throw broken();
+  if (!validScenes(scenes) || (version < 3 && b.scenes !== undefined)) throw broken();
   const items = b.items.map(item => item.kind === 'mind-map' ? withBranchSides(item) : item);
   if (version === 1 && items.some((i) => i.kind === 'mind-map')) throw broken();
   if (new Set(items.map((i) => i.id)).size !== items.length) throw broken();
   const shapes = new Set(items.filter((i) => i.kind === 'shape').map((i) => i.id));
   if (items.some((i) => i.kind === 'edge' && (!shapes.has(i.from) || !shapes.has(i.to)))) throw broken();
-  return { board: { id: b.id, title: b.title, created: b.created, grid, items }, camera, media };
+  return { board: { id: b.id, title: b.title, created: b.created, grid, items,
+    ...(scenes.length ? { scenes } : {}) }, camera, media };
 }
 
 function readAssets(raw: Uint8Array, items: Item[], media: Record<string, unknown>) {
