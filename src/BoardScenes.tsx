@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { ChevronDown, ChevronUp, Image as ImageIcon, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Image as ImageIcon, Pencil, Plus, Scan, Trash2, X } from 'lucide-react';
 import { MAX_SCENE_TITLE } from './board-scenes';
 import type { Board, BoardScene, Bounds } from './model';
 import { createSceneThumbnailRenderer } from './scene';
@@ -93,10 +93,12 @@ function ScenePreviewImage({ rect, draw }: { rect: Bounds; draw: DrawThumbnail }
     : <ImageIcon />;
 }
 
-export function BoardScenesPanel({ board, onClose, onCapture, onLocate, onRename, onMove, onRemove }: {
+export function BoardScenesPanel({ board, onClose, onCapture, onDraw, onAdjust, onLocate, onRename, onMove, onRemove }: {
   board: Board;
   onClose(): void;
   onCapture(): void;
+  onDraw(): void;
+  onAdjust(scene: BoardScene): void;
   onLocate(scene: BoardScene): void;
   onRename(scene: BoardScene): void;
   onMove(scene: BoardScene, offset: -1 | 1): void;
@@ -136,6 +138,7 @@ export function BoardScenesPanel({ board, onClose, onCapture, onLocate, onRename
       <button className="btn outline scene-capture" type="button" ref={capture} onClick={onCapture}>
         <Plus /> Capturar vista atual
       </button>
+      <button className="btn quiet scene-draw" type="button" onClick={onDraw}><Scan /> Desenhar moldura</button>
       {scenes.length ? (
         <ol className="board-scene-list" aria-label="Roteiro de cenas">
           {scenes.map((s, index) => (
@@ -158,6 +161,7 @@ export function BoardScenesPanel({ board, onClose, onCapture, onLocate, onRename
                 <span className="scene-title">{s.title}</span>
               </button>
               <span className="scene-actions">
+                <IconButton label={'Ajustar moldura de ' + s.title} onClick={() => onAdjust(s)}><Scan /></IconButton>
                 <IconButton label={'Renomear cena ' + s.title} onClick={() => onRename(s)}><Pencil /></IconButton>
                 <IconButton label={'Subir cena ' + s.title} disabled={index === 0} onClick={() => move(index, -1)}>
                   <ChevronUp />

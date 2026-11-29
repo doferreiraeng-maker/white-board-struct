@@ -3,7 +3,8 @@ import test from 'node:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { pack, unpack } from '../src/archive.ts';
 import {
-  addBoardScene, captureView, frameScene, moveBoardScene, removeBoardScene, renameBoardScene,
+  addBoardScene, captureView, dragSceneFrame, frameScene, moveBoardScene, removeBoardScene,
+  renameBoardScene, sceneRectBetween, updateBoardSceneRect,
 } from '../src/board-scenes.ts';
 import { createHistory, hasUnsavedContent, record, step } from '../src/history.ts';
 import { blank, createMindMap, initialCamera, lesson, world } from '../src/model.ts';
@@ -28,6 +29,42 @@ test('captura a vista em coordenadas do quadro e reenquadra sem cortar em propor
   assert.equal(captureView(camera, { w: 0, h: landscape.h }), undefined);
   assert.equal(captureView({ ...camera, zoom: 0 }, landscape), undefined);
   assert.equal(frameScene(rect, { w: landscape.w, h: -1 }), undefined);
+});
+
+test('a moldura normaliza o arraste invertido e mantém o canto oposto ao redimensionar', () => {
+  const frame = { x: -80, y: -60, w: 40, h: 30 };
+  assert.deepEqual(sceneRectBetween({ x: -40, y: -30 }, { x: -80, y: -60 }), frame);
+  assert.equal(sceneRectBetween({ x: -40, y: -45 }, { x: -40, y: -60 }), undefined);
+  const d = { x: 10, y: 15 };
+  assert.deepEqual(dragSceneFrame(frame, 'move', d, 6), { x: -70, y: -45, w: 40, h: 30 });
+  assert.deepEqual(dragSceneFrame(frame, 'nw', d, 6), { x: -70, y: -45, w: 30, h: 15 });
+  assert.deepEqual(dragSceneFrame(frame, 'ne', d, 6), { x: -80, y: -45, w: 50, h: 15 });
+  assert.deepEqual(dragSceneFrame(frame, 'sw', d, 6), { x: -70, y: -60, w: 30, h: 45 });
+  assert.deepEqual(dragSceneFrame(frame, 'se', d, 6), { x: -80, y: -60, w: 50, h: 45 });
+  assert.deepEqual(dragSceneFrame(frame, 'nw', { x: 100, y: 100 }, 6), { x: -46, y: -36, w: 6, h: 6 });
+  assert.deepEqual(dragSceneFrame({ ...frame, w: 2 }, 'se', { x: 0, y: 0 }, 6), { ...frame, w: 2 });
+  assert.equal(dragSceneFrame(frame, 'move', { x: Infinity, y: 0 }, 6), undefined);
+  assert.deepEqual(frameScene(frame, { w: 500, h: 300 }, 60), { x: -60, y: -45, zoom: 6 });
+});
+
+test('ajustar a moldura é uma edição portátil que preserva a ordem, os IDs e o conteúdo', () => {
+  let board = addBoardScene(lesson(), 'Primeira', rect);
+  board = addBoardScene(board, 'Sobreposta', { ...rect, x: rect.x + 80 });
+  const [first, second] = board.scenes;
+  const nextRect = { x: -700, y: -135, w: 280, h: 160 };
+  assert.equal(updateBoardSceneRect(board, 'ausente', nextRect), board);
+  assert.equal(updateBoardSceneRect(board, first.id, { ...first.rect }), board);
+  assert.equal(updateBoardSceneRect(board, first.id, { ...nextRect, h: 0 }), board);
+  const next = updateBoardSceneRect(board, first.id, nextRect);
+  assert.equal(next.items, board.items);
+  assert.equal(next.assets, board.assets);
+  assert.equal(next.scenes[1], second);
+  assert.deepEqual(next.scenes[0], { ...first, rect: nextRect });
+  const history = record(createHistory(board), next);
+  assert.ok(hasUnsavedContent(history));
+  assert.equal(step(history, 'undo').present, board);
+  assert.equal(step(step(history, 'undo'), 'redo').present, next);
+  assert.deepEqual(unpack(pack(next, camera)).board, next);
 });
 
 test('cenas sobrepostas são independentes dos objetos e cada edição pode ser desfeita', () => {

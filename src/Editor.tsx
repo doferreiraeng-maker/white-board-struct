@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -49,7 +49,8 @@ import { MapLayoutDialog } from './MapLayoutDialog';
 import { BoardCanvas } from './BoardCanvas';
 import { BoardScenesPanel, SceneTitleDialog } from './BoardScenes';
 import type { ScenePrompt } from './BoardScenes';
-import { addBoardScene, moveBoardScene, removeBoardScene, renameBoardScene } from './board-scenes';
+import { SceneFrameCoordinates, SceneFrameToolbar } from './SceneFrameControls';
+import { addBoardScene, moveBoardScene, removeBoardScene, renameBoardScene, updateBoardSceneRect } from './board-scenes';
 import { OutlinePasteDialog } from './OutlinePasteDialog';
 import { TopicOutline, focusOutlineTopic } from './TopicOutline';
 import { insertOutline } from './map-outline';
@@ -59,7 +60,7 @@ import {
   appendMindMapTopic, colors, createMindMap, findDirectionalMindMapTopic, insertMindMapSibling,
   isMindMapDirection, MAX_MIND_MAP_LABEL, MAX_MIND_MAP_TOPICS, removeItems, renameMindMapTopic, uid,
 } from './model';
-import type { Board, BoardScene, Camera, MindMap, Point, ShapeKind, Tool } from './model';
+import type { Board, BoardScene, Bounds, Camera, MindMap, Point, ShapeKind, Tool } from './model';
 import { groupItems, groupOf, moveItems, setLocked, ungroupItems, unlockedIds, withGroups } from './groups';
 import { createHistory, hasUnsavedContent, markSaved, record, step } from './history';
 import type { BoardHistory } from './history';
@@ -83,6 +84,8 @@ type TopicPrompt =
 type OutlinePaste = { text: string } & (
   { mapId: string; topicId: string } | { at: Point }
 );
+type SceneFrameEdit = { scene?: BoardScene; rect?: Bounds; pan: boolean; camera: Camera };
+const sceneFrameMargin = 40;
 const topicTitles = {
   create: 'Criar mapa mental',
   append: 'Adicionar ramo',
@@ -218,6 +221,8 @@ export function Editor({
   const [exportDoc, setExportDoc] = useState<{ board: Board; selected: string[] }>();
   const [scenesOpen, setScenesOpen] = useState(false);
   const [scenePrompt, setScenePrompt] = useState<ScenePrompt>();
+  const [sceneFrame, setSceneFrame] = useState<SceneFrameEdit>();
+  const [sceneCoordinates, setSceneCoordinates] = useState<Bounds>();
   const scenesButton = useRef<HTMLButtonElement>(null);
   const outlineTree = useRef<HTMLDivElement>(null);
   const [topicPrompt, setTopicPrompt] = useState<TopicPrompt | null>(null);
@@ -231,6 +236,13 @@ export function Editor({
     input = useRef<HTMLInputElement>(null),
     imageInput = useRef<HTMLInputElement>(null);
   const canvas = useRef<CanvasActions>(null);
+  const frameActive = !!sceneFrame;
+  const frameSceneSource = sceneFrame?.scene;
+  useLayoutEffect(() => {
+    if (!frameActive) return;
+    if (frameSceneSource) canvas.current?.frameScene(frameSceneSource.rect, sceneFrameMargin);
+    else canvas.current?.focus();
+  }, [frameActive, frameSceneSource]);
   const selectTool = useRef<HTMLButtonElement>(null);
   const requestedTopicFocus = useRef<{ mapId: string; topicId: string } | null>(null);
   useEffect(() => {
@@ -320,6 +332,35 @@ export function Editor({
     if (rect) setScenePrompt({ kind: 'capture', rect });
     else notice('Não foi possível capturar esta vista. Ajuste o enquadramento do quadro.');
   }
+  function startSceneFrame(scene?: BoardScene) {
+    flush();
+    canvas.current?.cancel();
+    setScenesOpen(false);
+    setSceneFrame({ scene, rect: scene?.rect, pan: false, camera: cam.current });
+  }
+  function endSceneFrame(restoreCamera = false) {
+    if (!sceneFrame) return;
+    canvas.current?.cancel();
+    if (restoreCamera) onCamera(sceneFrame.camera);
+    setSceneFrame(undefined);
+    setScenesOpen(true);
+  }
+  function changeSceneFrame(rect: Bounds) {
+    setSceneFrame(previous => previous ? { ...previous, rect } : undefined);
+  }
+  function openSceneCoordinates() {
+    const rect = sceneFrame?.rect ?? canvas.current?.captureView();
+    if (rect) setSceneCoordinates(rect);
+  }
+  function confirmSceneFrame() {
+    if (!sceneFrame?.rect) return;
+    if (!sceneFrame.scene) {
+      setScenePrompt({ kind: 'capture', rect: sceneFrame.rect });
+      return;
+    }
+    change(updateBoardSceneRect(current(), sceneFrame.scene.id, sceneFrame.rect));
+    endSceneFrame();
+  }
   function saveScene(title: string) {
     if (!scenePrompt) return;
     const b = current();
@@ -327,6 +368,7 @@ export function Editor({
       ? addBoardScene(b, title, scenePrompt.rect)
       : renameBoardScene(b, scenePrompt.scene.id, title));
     setScenePrompt(undefined);
+    if (scenePrompt.kind === 'capture' && sceneFrame) endSceneFrame();
   }
   function closeScenes() {
     setScenesOpen(false);
@@ -784,10 +826,25 @@ export function Editor({
   }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || help || exit || conflict || topicPrompt || outlinePaste || exportDoc || scenePrompt || (e.target instanceof Element && e.target.closest('dialog'))) return;
+      if (e.defaultPrevented || help || exit || conflict || topicPrompt || outlinePaste || exportDoc || scenePrompt || sceneCoordinates || (e.target instanceof Element && e.target.closest('dialog'))) return;
       const target = e.target instanceof Element ? e.target : null,
         editing = !!target?.closest('input,textarea,select,[contenteditable=true]'),
         cmd = e.ctrlKey || e.metaKey;
+      if (sceneFrame) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          endSceneFrame(true);
+        } else if (!cmd && target?.classList.contains('drawing')) {
+          if (e.key === 'Enter' && sceneFrame.rect) {
+            e.preventDefault();
+            confirmSceneFrame();
+          } else if (['+', '=', '-'].includes(e.key)) {
+            e.preventDefault();
+            canvas.current?.zoom(e.key === '-' ? 0.8 : 1.25);
+          }
+        } else if (cmd && e.key.toLowerCase() === 's') e.preventDefault();
+        return;
+      }
       const focusedTopic = topic && target?.getAttribute('data-topic') === topic.id ? topic : undefined;
       if (cmd && e.key.toLowerCase() === 's') {
         e.preventDefault();
@@ -957,9 +1014,9 @@ export function Editor({
   }
   return (
     <main className={'editor' + (present ? ' presenting' : '')}>
-      <DesktopOpen space={space} ready={!busy && !exit && !conflict && !help && !scenePrompt} open={requestLeave} notice={notice} />
+      <DesktopOpen space={space} ready={!busy && !exit && !conflict && !help && !scenePrompt && !sceneFrame} open={requestLeave} notice={notice} />
       {!present && (
-        <header className="editor-header">
+        <header className="editor-header" inert={frameActive}>
           <div className="doc-identity">
             <IconButton
               label="Voltar para Meus quadros"
@@ -1048,6 +1105,12 @@ export function Editor({
           </div>
         </header>
       )}
+      {sceneFrame && (
+        <SceneFrameToolbar title={sceneFrame.scene?.title} pan={sceneFrame.pan} hasFrame={!!sceneFrame.rect}
+          onPan={() => setSceneFrame(previous => previous ? { ...previous, pan: !previous.pan } : undefined)}
+          onFit={() => { if (sceneFrame.rect) canvas.current?.frameScene(sceneFrame.rect, sceneFrameMargin); }}
+          onCoordinates={openSceneCoordinates} onCancel={() => endSceneFrame(true)} onConfirm={confirmSceneFrame} />
+      )}
       <div className="editing-area" data-outline={outlineMap ? true : undefined}>
         {outlineMap && shownOutline && outlineTopicId && (
           <TopicOutline
@@ -1100,9 +1163,10 @@ export function Editor({
           onRenameTopic={(map, topicId) => promptTopic(map, topicId, 'rename')}
           api={canvas}
           present={present}
+          sceneFrame={sceneFrame && { rect: sceneFrame.rect, pan: sceneFrame.pan, onRect: changeSceneFrame }}
           notice={notice}
         />
-        {!present && (
+        {!present && !sceneFrame && (
           <>
             <div className="tool-rail" role="toolbar" aria-label="Ferramentas do quadro">
               {tools.map(({ id, name, key, icon: Icon }, index) => (
@@ -1368,7 +1432,7 @@ export function Editor({
             <span>Falha no rascunho de recuperação. {draftStatus.message}</span>
             <button className="text-button" onClick={() => void writer.flush()}>Tentar novamente</button>
           </div>
-        ) : !present && dirty && draftStatus.kind === 'saved' && (
+        ) : !present && !sceneFrame && dirty && draftStatus.kind === 'saved' && (
           <div className="draft-status" aria-live="polite">
             Rascunho recuperável às {new Date(draftStatus.time).toLocaleTimeString('pt-BR')}
           </div>
@@ -1379,7 +1443,7 @@ export function Editor({
           </button>
         )}
         <div className="view-dock">
-          {!present && (
+          {!present && !sceneFrame && (
             <>
               <IconButton
                 label="Ativar ou desativar grade"
@@ -1413,7 +1477,7 @@ export function Editor({
           >
             <Expand />
           </IconButton>
-          {!present && !mode && (
+          {!present && !mode && !sceneFrame && (
             <button className="btn quiet scene-toggle" type="button" ref={scenesButton}
               aria-label="Cenas" title="Cenas do quadro" aria-expanded={scenesOpen}
               aria-controls={scenesOpen ? 'board-scenes' : undefined}
@@ -1421,7 +1485,7 @@ export function Editor({
               <ListOrdered /> <span>Cenas</span>
             </button>
           )}
-          {!present && (
+          {!present && !sceneFrame && (
             <IconButton label="Atalhos do teclado" onClick={() => setHelp(true)}>
               <CircleHelp />
             </IconButton>
@@ -1429,7 +1493,8 @@ export function Editor({
         </div>
         {scenesOpen && !present && !outlineMap && !mode && (
           <BoardScenesPanel board={board} onClose={closeScenes}
-            onCapture={captureScene} onLocate={locateScene} onRename={scene => setScenePrompt({ kind: 'rename', scene })}
+            onCapture={captureScene} onDraw={() => startSceneFrame()} onAdjust={startSceneFrame}
+            onLocate={locateScene} onRename={scene => setScenePrompt({ kind: 'rename', scene })}
             onMove={(scene, offset) => change(moveBoardScene(current(), scene.id, offset))}
             onRemove={scene => change(removeBoardScene(current(), scene.id))} />
         )}
@@ -1512,6 +1577,14 @@ export function Editor({
         }} />}
       {scenePrompt && (
         <SceneTitleDialog prompt={scenePrompt} onClose={() => setScenePrompt(undefined)} onSubmit={saveScene} />
+      )}
+      {sceneCoordinates && (
+        <SceneFrameCoordinates initial={sceneCoordinates} onClose={() => setSceneCoordinates(undefined)}
+          onSubmit={rect => {
+            changeSceneFrame(rect);
+            setSceneCoordinates(undefined);
+            requestAnimationFrame(() => canvas.current?.frameScene(rect, sceneFrameMargin));
+          }} />
       )}
       {outlinePaste && (
         <OutlinePasteDialog text={outlinePaste.text}
