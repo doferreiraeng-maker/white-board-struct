@@ -23,6 +23,10 @@ Na lista, use os controles de subir, descer, renomear e excluir. Com o foco no n
 
 As miniaturas mostram o mesmo recorte usado na exportação PNG, mesmo com a câmera em outra região. Elas são montadas conforme você percorre a lista e refletem as alterações do quadro. As imagens das miniaturas não são gravadas no .wbs.
 
+Para marcar um trecho com precisão, escolha **Cenas → Desenhar moldura** e arraste entre dois cantos do quadro. Em uma cena já salva, use **Ajustar moldura** na lista. Arraste os cantos para redimensionar ou o interior para mover. **Coordenadas** permite indicar o canto superior esquerdo, a largura e a altura sem arrastar. **Mover vista**, a roda do mouse, Espaço com arraste e o gesto com dois dedos permitem navegar sem deslocar a moldura.
+
+Confirme o ajuste para atualizar o reenquadramento, a miniatura e o PNG. O ajuste ocupa um passo de **Desfazer** e não move os objetos. **Esc** cancela o rascunho.
+
 ### Exportar ou copiar uma imagem
 
 Abra **Exportar → Imagem PNG (.png)**. Em **Alcance**, escolha o quadro inteiro, a seleção atual ou uma das cenas salvas. Uma cena usa o retângulo que você registrou, independentemente do zoom e da posição atuais do quadro. Ela começa sem margem. Se você acrescentar margem, ela só recebe o fundo escolhido, sem trazer elementos de fora da cena.
