@@ -1,12 +1,14 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { Ref, PointerEvent as ReactPointerEvent } from 'react';
 import { Lock } from 'lucide-react';
 import { minMapFitZoom, bounds, edges, fit, removeItems, selectLasso, selectRectangle, uid, world, zoomAt } from './model';
-import { captureView, frameScene } from './board-scenes';
+import { captureView, dragSceneFrame, framePresentationScene, frameScene, sceneRectBetween } from './board-scenes';
+import type { SceneFrameGrip } from './board-scenes';
 import type { Board, Bounds, Camera, Caption, Figure, Ink, Item, MindMap, Picture, Point, ShapeKind, Tool } from './model';
 import { moveItems, protectedIds, unlockedIds, withGroups } from './groups';
 import { checkImageCapacity } from './archive';
 import { boardGrid, boardPaper, imageAsset, Scene } from './scene';
+import { SceneFrameOutline } from './SceneFrameControls';
 import { branchMaps, descendants, graftBranch, moveBranch } from './map-branches';
 import type { Placement } from './map-branches';
 import { clipboardText, pasteSelection, readClipboardText } from './selection-clipboard';
@@ -28,8 +30,9 @@ export type CanvasActions = {
   snapshot(): Board;
   branchAction(action: 'copy' | 'paste' | 'duplicate'): void;
   fit(map?: MindMap): void;
+  focus(): void;
   captureView(): Bounds | undefined;
-  frameScene(rect: Bounds): void;
+  frameScene(rect: Bounds, margin?: number): void;
   zoom(factor: number): void;
   images(files: File[]): Promise<void>;
   edit(): void;
@@ -46,7 +49,7 @@ type Props = {
   onPendingChange: (pending: boolean) => void;
   onEditActivity: () => void;
   camera: Camera;
-  onCamera: (v: Camera) => void;
+  onCamera: (v: Camera, source?: 'presentation-fit') => void;
   tool: Tool;
   setTool: (v: Tool) => void;
   lasso: boolean;
@@ -62,6 +65,8 @@ type Props = {
   outlineFocus?: (mapId: string, topicId: string) => void;
   onRenameTopic: (map: MindMap, topicId: string) => void;
   present: boolean;
+  presentationRect?: Bounds;
+  sceneFrame?: { rect?: Bounds; pan: boolean; onRect(rect: Bounds): void };
   notice: (s: string) => void;
   api: Ref<CanvasActions>;
 };
@@ -78,6 +83,7 @@ type Gesture =
       item: Figure | Picture;
     }
   | { type: 'branch'; id: number; mapId: string; topicId: string; start: Point }
+  | { type: 'scene-frame'; id: number; start: Point; edit?: { grip: SceneFrameGrip; rect: Bounds } }
   | { type: 'erase'; id: number; ids: Set<string>; warned: boolean }
   | {
       type: 'selectRect' | 'lasso';
@@ -87,6 +93,7 @@ type Gesture =
       shift: boolean;
       temporary?: boolean;
     };
+type FrameGesture = Extract<Gesture, { type: 'scene-frame' }>;
 type Edit = { item: Caption | Figure; value: string; fresh: boolean };
 function gestureChanged(g: Gesture | null): boolean {
   if (g?.type === 'selectRect' || g?.type === 'lasso') return false;
@@ -111,11 +118,19 @@ function textChanged(edit: Edit | null): boolean {
   const original = edit.item.kind === 'text' ? edit.item.text : edit.item.label;
   return edit.value !== original && edit.value.trimEnd() !== original;
 }
+function frameAt(gesture: FrameGesture, point: Point, zoom: number) {
+  const delta = { x: point.x - gesture.start.x, y: point.y - gesture.start.y };
+  if (gesture.edit) return dragSceneFrame(gesture.edit.rect, gesture.edit.grip, delta, 6 / zoom);
+  if (Math.abs(delta.x) * zoom < 4 || Math.abs(delta.y) * zoom < 4) return;
+  return sceneRectBetween(gesture.start, point);
+}
+
 export function BoardCanvas(p: Props) {
   const host = useRef<HTMLDivElement>(null),
     area = useRef<SVGSVGElement>(null);
   const pasteTarget = useRef<HTMLTextAreaElement>(null);
   const pasteOrigin = useRef<HTMLElement | null>(null);
+  const frameEditing = !!p.sceneFrame;
   const [view, setView] = useState({ w: 1000, h: 600 });
   const gesture = useRef<Gesture | null>(null),
     touches = useRef(new Map<number, Point>());
@@ -127,6 +142,7 @@ export function BoardCanvas(p: Props) {
     [source, setSource] = useState<string | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null),
     editRef = useRef<Edit | null>(null);
+  const [frameDraft, setFrameDraft] = useState<Bounds>();
   const [drop, setDrop] = useState<{ label: string; placement: Placement; rect: DOMRect } | null>(null);
   const pending = draft !== null || textChanged(edit);
   useLayoutEffect(() => {
@@ -143,10 +159,10 @@ export function BoardCanvas(p: Props) {
   }, [editingId]);
   const camera = useRef(p.camera);
   camera.current = p.camera;
-  const setCamera = (v: Camera) => {
+  const setCamera = useCallback((v: Camera, source?: 'presentation-fit') => {
     camera.current = v;
-    p.onCamera(v);
-  };
+    p.onCamera(v, source);
+  }, [p.onCamera]);
   const editTo = (v: Edit | null) => {
     const changed = textChanged(v) || textChanged(editRef.current);
     editRef.current = v;
@@ -162,7 +178,7 @@ export function BoardCanvas(p: Props) {
     return { x: client.x - r.left, y: client.y - r.top };
   };
   const toWorld = (client: Point) => world(local(client), camera.current, view);
-  const clipboardBlocked = () => p.present || !!gesture.current || !!editRef.current || !!document.querySelector('[aria-modal=true]');
+  const clipboardBlocked = () => p.present || !!p.sceneFrame || !!gesture.current || !!editRef.current || !!document.querySelector('[aria-modal=true]');
   const clipboard = useSelectionClipboard({
     current: p.current,
     selected: p.selected,
@@ -278,6 +294,7 @@ export function BoardCanvas(p: Props) {
     setSelectionPreview(null);
     setDrop(null);
     setDraft(null);
+    setFrameDraft(undefined);
     setMoving(false);
   }
   function cancel() {
@@ -340,7 +357,7 @@ export function BoardCanvas(p: Props) {
     }
   }
   async function insertImages(files: File[], point?: Point) {
-    if (!files.length || p.present) return;
+    if (!files.length || p.present || p.sceneFrame) return;
     finish();
     const at = point ?? { x: camera.current.x, y: camera.current.y };
     const maxW = Math.min(560, view.w * 0.58) / camera.current.zoom,
@@ -388,9 +405,11 @@ export function BoardCanvas(p: Props) {
     hasPending: () => gestureChanged(gesture.current) || textChanged(editRef.current),
     snapshot: () => withText(withGesture(p.current(), gesture.current), editRef.current),
     fit: (map) => setCamera(map ? fit([map], view, minMapFitZoom) : fit(p.current().items, view)),
+    focus: () => area.current?.focus({ preventScroll: true }),
     captureView: () => captureView(camera.current, view),
-    frameScene: rect => {
-      const framed = frameScene(rect, view);
+    frameScene: (rect, margin) => {
+      const viewport = host.current ? { w: host.current.clientWidth, h: host.current.clientHeight } : view;
+      const framed = frameScene(rect, viewport, margin);
       if (!framed) return;
       setCamera(framed);
       area.current?.focus({ preventScroll: true });
@@ -404,14 +423,26 @@ export function BoardCanvas(p: Props) {
     },
     duplicate: clipboard.duplicate,
   }));
+  // The frame editor and the presenter bar change the canvas height on entry and exit.
   useLayoutEffect(() => {
     const el = host.current!;
-    const resize = () => setView({ w: el.clientWidth, h: el.clientHeight });
+    const resize = () => {
+      const w = el.clientWidth, h = el.clientHeight;
+      setView(previous => previous.w === w && previous.h === h ? previous : { w, h });
+    };
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [frameEditing, p.present]);
+  useLayoutEffect(() => {
+    const el = host.current, rect = p.presentationRect;
+    if (!el || !rect) return;
+    const next = framePresentationScene(rect, { w: el.clientWidth, h: el.clientHeight });
+    const current = camera.current;
+    if (next && (next.x !== current.x || next.y !== current.y || next.zoom !== current.zoom))
+      setCamera(next, 'presentation-fit');
+  }, [p.presentationRect, view, setCamera]);
   useEffect(() => {
     setSource(null);
   }, [p.tool]);
@@ -420,6 +451,7 @@ export function BoardCanvas(p: Props) {
     const wheel = (e: WheelEvent) => {
       if ((e.target as Element).closest('textarea')) return;
       e.preventDefault();
+      if (gesture.current?.type === 'scene-frame') return;
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.h : 1;
       if (e.shiftKey) {
         setCamera({
@@ -433,13 +465,14 @@ export function BoardCanvas(p: Props) {
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
-  }, [view, p.onCamera]);
+  }, [view, setCamera]);
   useEffect(() => {
     const editable = (target: EventTarget | null) =>
       target instanceof Element &&
       !!target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),dialog,[role=dialog],[data-scenes-panel]');
     const down = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || p.present) return;
+      if (p.sceneFrame && e.code !== 'Space') return;
       if (!editable(e.target) && !clipboardBlocked() && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey &&
           e.target instanceof Element && e.target.hasAttribute('data-topic')) {
         const selection = topicSelection();
@@ -490,7 +523,7 @@ export function BoardCanvas(p: Props) {
     const paste = (e: ClipboardEvent) => {
       const fromCanvas = e.target === pasteTarget.current;
       if (
-        p.present ||
+        p.present || p.sceneFrame ||
         (!fromCanvas && editable(e.target)) ||
         document.querySelector('[aria-modal=true]')
       )
@@ -570,6 +603,7 @@ export function BoardCanvas(p: Props) {
     if (touches.current.size >= 2) {
       const [a, b] = [...touches.current.values()];
       setDraft(null);
+      setFrameDraft(undefined);
       setDrop(null);
       setMoving(true);
       gesture.current = {
@@ -581,9 +615,16 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (gesture.current) return;
-    if (p.present || space.current || e.button === 1 || (p.tool === 'hand' && !stylusLasso)) {
+    if (p.present || space.current || e.button === 1 || (p.sceneFrame ? p.sceneFrame.pan : p.tool === 'hand' && !stylusLasso)) {
       gesture.current = { type: 'pan', id: e.pointerId, at: pos, cam: camera.current };
       setMoving(true);
+      return;
+    }
+    if (p.sceneFrame) {
+      const grip = node.closest('[data-scene-grip]')?.getAttribute('data-scene-grip') as SceneFrameGrip | null;
+      const rect = p.sceneFrame.rect;
+      gesture.current = { type: 'scene-frame', id: e.pointerId, start: w,
+        edit: grip && rect ? { grip, rect } : undefined };
       return;
     }
     if (stylusLasso && !p.present) {
@@ -759,6 +800,10 @@ export function BoardCanvas(p: Props) {
       });
       return;
     }
+    if (g.type === 'scene-frame') {
+      setFrameDraft(frameAt(g, toWorld(pos), camera.current.zoom));
+      return;
+    }
     const b = p.current(),
       w = toWorld(pos);
     if (g.type === 'ink') {
@@ -800,6 +845,12 @@ export function BoardCanvas(p: Props) {
     const wasTouch = touches.current.delete(e.pointerId);
     const g = gesture.current;
     if (!g || (g.type === 'pinch' ? !wasTouch : g.id !== e.pointerId)) return;
+    if (g.type === 'scene-frame') {
+      const rect = !cancelled && frameAt(g, toWorld({ x: e.clientX, y: e.clientY }), camera.current.zoom);
+      resetGesture();
+      if (rect) p.sceneFrame?.onRect(rect);
+      return;
+    }
     if (g.type === 'branch' && !cancelled && Math.hypot(e.clientX - g.start.x, e.clientY - g.start.y) > 4) {
       const hit = dropAt(g.mapId, g.topicId, e.clientX, e.clientY);
       if (hit) p.change(changeItem(p.current(), hit.next));
@@ -815,7 +866,7 @@ export function BoardCanvas(p: Props) {
     chosen = shown.items.filter((i) => chosenIds.has(i.id)),
     selected = chosen.length === 1 ? chosen[0] : undefined;
   const box =
-    !p.present && chosen.length && (p.tool === 'select' || source)
+    !p.present && !p.sceneFrame && chosen.length && (p.tool === 'select' || source)
       ? union(chosen.map((i) => bounds(i, lines)))
       : undefined;
   const locks = protectedIds(shown.items);
@@ -828,19 +879,20 @@ export function BoardCanvas(p: Props) {
   while (spacing > 36) spacing /= 2;
   const line = edit?.item;
   const textSize = line?.kind === 'text' ? line.size : 18;
+  const sceneOutline = p.sceneFrame ? frameDraft ?? p.sceneFrame.rect : undefined;
+  const cursor = moving ? 'moving' : p.present ? 'hand'
+    : p.sceneFrame ? (p.sceneFrame.pan ? 'hand' : 'frame') : p.tool;
   return (
     <div
       ref={host}
       style={{ backgroundColor: boardPaper }}
-      className={'board-surface cursor-' + (moving ? 'moving' : p.present ? 'hand' : p.tool)}
+      className={'board-surface cursor-' + cursor}
       onDragOver={(e) => {
-        if (!p.present && e.dataTransfer.types.includes('Files')) e.preventDefault();
+        if (e.dataTransfer.types.includes('Files')) e.preventDefault();
       }}
       onDrop={(e) => {
-        if (!p.present) {
-          e.preventDefault();
-          void insertImages([...e.dataTransfer.files], toWorld({ x: e.clientX, y: e.clientY }));
-        }
+        e.preventDefault();
+        if (!p.present && !p.sceneFrame) void insertImages([...e.dataTransfer.files], toWorld({ x: e.clientX, y: e.clientY }));
       }}
     >
       <span id="mind-map-keyboard-help" className="visually-hidden">
@@ -860,7 +912,7 @@ export function BoardCanvas(p: Props) {
         aria-label="Quadro branco infinito"
         tabIndex={0}
         onFocus={(e) => {
-          if (p.present || !(e.target instanceof SVGElement)) return;
+          if (p.present || p.sceneFrame || !(e.target instanceof SVGElement)) return;
           const topicId = e.target.getAttribute('data-topic');
           const mapId = e.target.closest('[data-kind="mind-map"]')?.getAttribute('data-item');
           if (topicId && mapId) {
@@ -877,14 +929,14 @@ export function BoardCanvas(p: Props) {
           pointer.current = null;
         }}
         onClick={(e) => {
-          if (e.detail !== 0 || p.present || !(e.target instanceof Element)) return;
+          if (e.detail !== 0 || p.present || p.sceneFrame || !(e.target instanceof Element)) return;
           const toggle = e.target.closest('[data-toggle-topic]');
           const mapId = toggle?.closest('[data-item]')?.getAttribute('data-item');
           const map = p.current().items.find(i => i.id === mapId);
           if (map?.kind === 'mind-map' && toggle) p.onToggle(map, toggle.getAttribute('data-toggle-topic')!);
         }}
         onDoubleClick={(e) => {
-          if (p.present || p.tool !== 'select') return;
+          if (p.present || p.sceneFrame || p.tool !== 'select') return;
           const hit = document.elementFromPoint(e.clientX, e.clientY);
           if (hit?.closest('[data-toggle-topic]')) return;
           const id = hit?.closest('[data-item]')?.getAttribute('data-item');
@@ -921,14 +973,14 @@ export function BoardCanvas(p: Props) {
         <g transform={`translate(${tx} ${ty}) scale(${z})`}>
           <Scene
             board={shown}
-            interactive={!p.present}
+            interactive={!p.present && !p.sceneFrame}
             focusedTopic={
-              !p.present && p.tool === 'select' && primary && p.topicId
+              !p.present && !p.sceneFrame && p.tool === 'select' && primary && p.topicId
                 ? { mapId: primary, topicId: p.topicId }
                 : undefined
             }
           />
-          {!p.present && shown.items.map((i) => {
+          {!p.present && !p.sceneFrame && shown.items.map((i) => {
             if (i.kind === 'edge' || !i.locked) return null;
             const b = bounds(i);
             if (!b) return null;
@@ -1001,6 +1053,7 @@ export function BoardCanvas(p: Props) {
               />
             )
           )}
+          {sceneOutline && <SceneFrameOutline rect={sceneOutline} zoom={z} />}
         </g>
       </svg>
       <textarea
@@ -1044,7 +1097,7 @@ export function BoardCanvas(p: Props) {
           }}
         />
       )}
-      {p.tool === 'connect' && !p.present && (
+      {p.tool === 'connect' && !p.present && !p.sceneFrame && (
         <div className="connection-hint">
           {source ? 'Clique na forma de destino' : 'Clique na forma de origem'}
         </div>

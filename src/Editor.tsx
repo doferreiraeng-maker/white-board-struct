@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -50,7 +50,11 @@ import { MapLayoutDialog } from './MapLayoutDialog';
 import { BoardCanvas } from './BoardCanvas';
 import { BoardScenesPanel, SceneTitleDialog } from './BoardScenes';
 import type { ScenePrompt } from './BoardScenes';
-import { addBoardScene, moveBoardScene, removeBoardScene, renameBoardScene } from './board-scenes';
+import { SceneFrameCoordinates, SceneFrameToolbar } from './SceneFrameControls';
+import { ScenePresentation } from './ScenePresentation';
+import { presentationCommand, presentationStart, presentationTarget } from './presentation';
+import type { PresentationCommand } from './presentation';
+import { addBoardScene, moveBoardScene, removeBoardScene, renameBoardScene, updateBoardSceneRect } from './board-scenes';
 import { OutlinePasteDialog } from './OutlinePasteDialog';
 import { TopicOutline, focusOutlineTopic } from './TopicOutline';
 import { insertOutline } from './map-outline';
@@ -60,7 +64,7 @@ import {
   appendMindMapTopic, colors, createMindMap, findDirectionalMindMapTopic, insertMindMapSibling,
   isMindMapDirection, MAX_MIND_MAP_LABEL, MAX_MIND_MAP_TOPICS, removeItems, renameMindMapTopic, uid,
 } from './model';
-import type { Board, BoardScene, Camera, MindMap, Point, ShapeKind, Tool } from './model';
+import type { Board, BoardScene, Bounds, Camera, MindMap, Point, ShapeKind, Tool } from './model';
 import { groupItems, groupOf, moveItems, setLocked, ungroupItems, unlockedIds, withGroups } from './groups';
 import { createHistory, hasUnsavedContent, markSaved, record, step } from './history';
 import type { BoardHistory } from './history';
@@ -84,6 +88,10 @@ type TopicPrompt =
 type OutlinePaste = { text: string } & (
   { mapId: string; topicId: string } | { at: Point }
 );
+type SceneFrameEdit = { scene?: BoardScene; rect?: Bounds; pan: boolean; camera: Camera };
+type PresentationView = { sceneId?: string; following: boolean };
+type PresentationOrigin = { camera: Camera; requestedFullscreen: boolean; sawFullscreen: boolean };
+const sceneFrameMargin = 40;
 const topicTitles = {
   create: 'Criar mapa mental',
   append: 'Adicionar ramo',
@@ -201,8 +209,16 @@ export function Editor({
     [brush, setBrush] = useState<Brush>({ color: colors[1][1], width: 4, size: 30, shape: 'process' });
   const [selection, setSelection] = useState<string[]>([]),
     [selectedTopic, setSelectedTopic] = useState<string>(),
-    [present, setPresent] = useState(false),
     [help, setHelp] = useState(false);
+  const [presentation, setPresentation] = useState<PresentationView>();
+  const [selectedSceneId, setSelectedSceneId] = useState<string>();
+  const presentedFrom = useRef<PresentationOrigin | null>(null);
+  const presentationButton = useRef<HTMLButtonElement>(null);
+  const present = !!presentation;
+  const scenes = board.scenes ?? [];
+  const selectedScene = scenes.find(scene => scene.id === selectedSceneId);
+  const presentingIndex = scenes.findIndex(scene => scene.id === presentation?.sceneId);
+  const presentingScene = scenes[presentingIndex];
   const [mode, setMode] = useState<'focus' | 'search' | null>(null);
   const [targetTopic, setTargetTopic] = useState<{ mapId: string; topicId: string }>();
   const [query, setQuery] = useState('');
@@ -220,6 +236,8 @@ export function Editor({
   const [exportDoc, setExportDoc] = useState<{ board: Board; selected: string[] }>();
   const [scenesOpen, setScenesOpen] = useState(false);
   const [scenePrompt, setScenePrompt] = useState<ScenePrompt>();
+  const [sceneFrame, setSceneFrame] = useState<SceneFrameEdit>();
+  const [sceneCoordinates, setSceneCoordinates] = useState<Bounds>();
   const scenesButton = useRef<HTMLButtonElement>(null);
   const outlineTree = useRef<HTMLDivElement>(null);
   const [topicPrompt, setTopicPrompt] = useState<TopicPrompt | null>(null);
@@ -233,6 +251,13 @@ export function Editor({
     input = useRef<HTMLInputElement>(null),
     imageInput = useRef<HTMLInputElement>(null);
   const canvas = useRef<CanvasActions>(null);
+  const frameActive = !!sceneFrame;
+  const frameSceneSource = sceneFrame?.scene;
+  useLayoutEffect(() => {
+    if (!frameActive) return;
+    if (frameSceneSource) canvas.current?.frameScene(frameSceneSource.rect, sceneFrameMargin);
+    else canvas.current?.focus();
+  }, [frameActive, frameSceneSource]);
   const selectTool = useRef<HTMLButtonElement>(null);
   const requestedTopicFocus = useRef<{ mapId: string; topicId: string } | null>(null);
   useEffect(() => {
@@ -252,7 +277,8 @@ export function Editor({
     if (document.title !== name) document = { ...document, title: name };
     if (!hasUnsavedContent({ ...history, present: document })) return null;
     return {
-      board: document, camera: prior.current?.camera ?? cam.current, entry: file.current, libraryId: initial.libraryId,
+      board: document, camera: prior.current?.camera ?? presentedFrom.current?.camera ?? cam.current,
+      entry: file.current, libraryId: initial.libraryId,
       origin: file.current?.name ?? initial.origin ?? 'Quadro novo',
     };
   }, setDraftStatus));
@@ -280,8 +306,15 @@ export function Editor({
   const onCamera = useCallback((next: Camera) => {
     cam.current = next;
     setCameraState(next);
-    if (writer.hasWork || hasUnsavedContent(latest.current)) writer.schedule();
+    if (!presentedFrom.current && (writer.hasWork || hasUnsavedContent(latest.current))) writer.schedule();
   }, [writer]);
+  const onCanvasCamera = useCallback((next: Camera, source?: 'presentation-fit') => {
+    const before = cam.current;
+    onCamera(next);
+    if (presentedFrom.current && source !== 'presentation-fit' &&
+        (next.x !== before.x || next.y !== before.y || next.zoom !== before.zoom))
+      setPresentation(previous => previous?.following ? { ...previous, following: false } : previous);
+  }, [onCamera]);
   const selectedIds = useMemo(() => new Set(selection), [selection]);
   const chosen = useMemo(() => board.items.filter(i => selectedIds.has(i.id)), [board.items, selectedIds]);
   const item = chosen.length === 1 ? chosen[0] : undefined;
@@ -322,6 +355,35 @@ export function Editor({
     if (rect) setScenePrompt({ kind: 'capture', rect });
     else notice('Não foi possível capturar esta vista. Ajuste o enquadramento do quadro.');
   }
+  function startSceneFrame(scene?: BoardScene) {
+    flush();
+    canvas.current?.cancel();
+    setScenesOpen(false);
+    setSceneFrame({ scene, rect: scene?.rect, pan: false, camera: cam.current });
+  }
+  function endSceneFrame(restoreCamera = false) {
+    if (!sceneFrame) return;
+    canvas.current?.cancel();
+    if (restoreCamera) onCamera(sceneFrame.camera);
+    setSceneFrame(undefined);
+    setScenesOpen(true);
+  }
+  function changeSceneFrame(rect: Bounds) {
+    setSceneFrame(previous => previous ? { ...previous, rect } : undefined);
+  }
+  function openSceneCoordinates() {
+    const rect = sceneFrame?.rect ?? canvas.current?.captureView();
+    if (rect) setSceneCoordinates(rect);
+  }
+  function confirmSceneFrame() {
+    if (!sceneFrame?.rect) return;
+    if (!sceneFrame.scene) {
+      setScenePrompt({ kind: 'capture', rect: sceneFrame.rect });
+      return;
+    }
+    change(updateBoardSceneRect(current(), sceneFrame.scene.id, sceneFrame.rect));
+    endSceneFrame();
+  }
   function saveScene(title: string) {
     if (!scenePrompt) return;
     const b = current();
@@ -329,6 +391,7 @@ export function Editor({
       ? addBoardScene(b, title, scenePrompt.rect)
       : renameBoardScene(b, scenePrompt.scene.id, title));
     setScenePrompt(undefined);
+    if (scenePrompt.kind === 'capture' && sceneFrame) endSceneFrame();
   }
   function closeScenes() {
     setScenesOpen(false);
@@ -336,6 +399,7 @@ export function Editor({
   }
   function locateScene(scene: BoardScene) {
     flush();
+    setSelectedSceneId(scene.id);
     setScenesOpen(false);
     canvas.current?.frameScene(scene.rect);
   }
@@ -767,30 +831,111 @@ export function Editor({
       window.removeEventListener('beforeunload', unload);
     };
   }, [hasPendingInput, notice, writer]);
-  function presentation(on: boolean) {
-    canvas.current?.finish();
-    setSelection([]);
-    setOutlineId(undefined);
-    setScenesOpen(false);
-    setPresent(on);
-    if (on) {
-      const req = document.documentElement.requestFullscreen?.();
-      req?.catch(() => {});
-    } else if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  function startPresentation(preferred?: string) {
+    if (lock.current || sceneFrame || presentedFrom.current) return;
+    flush();
+    canvas.current?.cancel();
+    const root = document.documentElement;
+    const origin: PresentationOrigin = {
+      camera: cam.current, sawFullscreen: !!document.fullscreenElement,
+      requestedFullscreen: !document.fullscreenElement && typeof root.requestFullscreen === 'function',
+    };
+    presentedFrom.current = origin;
+    const sceneId = presentationStart(current().scenes ?? [], preferred ?? selectedScene?.id);
+    setPresentation({ sceneId, following: !!sceneId });
+    if (!origin.requestedFullscreen) return;
+    try {
+      void root.requestFullscreen().then(() => {
+        if (presentedFrom.current === origin) {
+          if (document.fullscreenElement) origin.sawFullscreen = true;
+        } else if (!presentedFrom.current && document.fullscreenElement === root)
+          void document.exitFullscreen?.().catch(() => {});
+      }).catch(() => {});
+    } catch { /* The in-window presentation is still available. */ }
   }
+  const endPresentation = useCallback((leaveFullscreen = true) => {
+    const origin = presentedFrom.current;
+    if (!origin) return;
+    presentedFrom.current = null;
+    canvas.current?.cancel();
+    setPresentation(undefined);
+    onCamera(origin.camera);
+    if (leaveFullscreen && origin.requestedFullscreen && document.fullscreenElement === document.documentElement)
+      void document.exitFullscreen?.().catch(() => {});
+    requestAnimationFrame(() => {
+      if (!presentedFrom.current) presentationButton.current?.focus({ preventScroll: true });
+    });
+  }, [onCamera]);
+  useLayoutEffect(() => {
+    if (present) canvas.current?.focus();
+  }, [present]);
   useEffect(() => {
     const full = () => {
-      if (!document.fullscreenElement) setPresent(false);
+      const origin = presentedFrom.current;
+      if (!origin) return;
+      if (document.fullscreenElement) origin.sawFullscreen = true;
+      else if (origin.sawFullscreen) endPresentation(false);
     };
     document.addEventListener('fullscreenchange', full);
     return () => document.removeEventListener('fullscreenchange', full);
-  }, []);
+  }, [endPresentation]);
+  function jumpPresentation(id: string) {
+    if (!current().scenes?.some(scene => scene.id === id)) return;
+    canvas.current?.cancel();
+    setPresentation(previous => previous ? { sceneId: id, following: true } : previous);
+    canvas.current?.focus();
+  }
+  function stepPresentation(command: PresentationCommand) {
+    const route = current().scenes;
+    canvas.current?.cancel();
+    if (!route?.length) {
+      if (command === 'return') canvas.current?.fit();
+      return;
+    }
+    setPresentation(previous => {
+      if (!previous) return previous;
+      const next = presentationTarget(command, route.findIndex(s => s.id === previous.sceneId), route.length);
+      return next === undefined ? previous : { sceneId: route[next].id, following: true };
+    });
+    canvas.current?.focus();
+  }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || help || exit || conflict || topicPrompt || outlinePaste || exportDoc || scenePrompt || (e.target instanceof Element && e.target.closest('dialog'))) return;
+      if (e.defaultPrevented || help || exit || conflict || topicPrompt || outlinePaste || exportDoc || scenePrompt || sceneCoordinates || (e.target instanceof Element && e.target.closest('dialog'))) return;
       const target = e.target instanceof Element ? e.target : null,
         editing = !!target?.closest('input,textarea,select,[contenteditable=true]'),
         cmd = e.ctrlKey || e.metaKey;
+      if (present) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          endPresentation();
+        } else if (!editing && !cmd && !e.altKey) {
+          const command = presentationCommand(e.key);
+          if (command) {
+            e.preventDefault();
+            stepPresentation(command);
+          } else if (['+', '=', '-'].includes(e.key)) {
+            e.preventDefault();
+            canvas.current?.zoom(e.key === '-' ? 0.8 : 1.25);
+          } else if (e.key === 'Delete' || e.key === 'Backspace') e.preventDefault();
+        } else if (cmd && e.key.toLowerCase() === 's') e.preventDefault();
+        return;
+      }
+      if (sceneFrame) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          endSceneFrame(true);
+        } else if (!cmd && target?.classList.contains('drawing')) {
+          if (e.key === 'Enter' && sceneFrame.rect) {
+            e.preventDefault();
+            confirmSceneFrame();
+          } else if (['+', '=', '-'].includes(e.key)) {
+            e.preventDefault();
+            canvas.current?.zoom(e.key === '-' ? 0.8 : 1.25);
+          }
+        } else if (cmd && e.key.toLowerCase() === 's') e.preventDefault();
+        return;
+      }
       const focusedTopic = topic && target?.getAttribute('data-topic') === topic.id ? topic : undefined;
       if (cmd && e.key.toLowerCase() === 's') {
         e.preventDefault();
@@ -809,26 +954,19 @@ export function Editor({
         return;
       }
       if (editing) return;
-      if (cmd && e.key.toLowerCase() === 'f' && !present && !outlineMap) {
+      if (cmd && e.key.toLowerCase() === 'f' && !outlineMap) {
         e.preventDefault();
         startView('search');
         return;
       }
       if (e.key === 'Escape') {
         canvas.current?.cancel();
-        if (present) presentation(false);
-        else {
-          selectItem(null);
-          setTool('select');
-          if (focusedTopic) {
-            e.preventDefault();
-            selectTool.current?.focus();
-          }
+        selectItem(null);
+        setTool('select');
+        if (focusedTopic) {
+          e.preventDefault();
+          selectTool.current?.focus();
         }
-        return;
-      }
-      if (present) {
-        if (e.key === '0') canvas.current?.fit();
         return;
       }
       if (cmd && ['z', 'y'].includes(e.key.toLowerCase())) {
@@ -960,9 +1098,9 @@ export function Editor({
   }
   return (
     <main className={'editor' + (present ? ' presenting' : '')}>
-      <DesktopOpen space={space} ready={!busy && !exit && !conflict && !help && !scenePrompt} open={requestLeave} notice={notice} />
+      <DesktopOpen space={space} ready={!present && !busy && !exit && !conflict && !help && !scenePrompt && !sceneFrame} open={requestLeave} notice={notice} />
       {!present && (
-        <header className="editor-header">
+        <header className="editor-header" inert={frameActive}>
           <div className="doc-identity">
             <IconButton
               label="Voltar para Meus quadros"
@@ -1033,9 +1171,11 @@ export function Editor({
             </button>
             <button
               className="btn outline"
+              ref={presentationButton}
               aria-label="Apresentar"
-              title="Apresentar quadro"
-              onClick={() => presentation(true)}
+              title={selectedScene ? 'Apresentar a partir de ' + selectedScene.title : 'Apresentar quadro'}
+              disabled={!!busy}
+              onClick={() => startPresentation()}
             >
               <Play /> <span>Apresentar</span>
             </button>
@@ -1051,6 +1191,12 @@ export function Editor({
           </div>
         </header>
       )}
+      {sceneFrame && (
+        <SceneFrameToolbar title={sceneFrame.scene?.title} pan={sceneFrame.pan} hasFrame={!!sceneFrame.rect}
+          onPan={() => setSceneFrame(previous => previous ? { ...previous, pan: !previous.pan } : undefined)}
+          onFit={() => { if (sceneFrame.rect) canvas.current?.frameScene(sceneFrame.rect, sceneFrameMargin); }}
+          onCoordinates={openSceneCoordinates} onCancel={() => endSceneFrame(true)} onConfirm={confirmSceneFrame} />
+      )}
       <div className="editing-area" data-outline={outlineMap ? true : undefined}>
         {outlineMap && shownOutline && outlineTopicId && (
           <TopicOutline
@@ -1063,7 +1209,7 @@ export function Editor({
             onClose={closeOutline}
           />
         )}
-        {mode && <section className="map-view-panel" aria-label={mode === 'search' ? 'Localizar tópicos' : 'Foco no ramo'}>
+        {!present && mode && <section className="map-view-panel" aria-label={mode === 'search' ? 'Localizar tópicos' : 'Foco no ramo'}>
           {mode === 'search' && <>
             <input autoFocus aria-label="Localizar tópico no quadro" placeholder="Localizar tópico…" value={query}
               onChange={e => { setQuery(e.target.value); setTargetTopic(undefined); }} />
@@ -1078,15 +1224,15 @@ export function Editor({
         </section>}
         <BoardCanvas
           board={board}
-          projected={projected}
-          focusMode={mode === 'focus'}
+          projected={present ? undefined : projected}
+          focusMode={!present && mode === 'focus'}
           onToggle={toggleTopic}
           current={current}
           change={change}
           onPendingChange={setCanvasPending}
           onEditActivity={writer.schedule}
           camera={camera}
-          onCamera={onCamera}
+          onCamera={onCanvasCamera}
           tool={tool}
           setTool={setTool}
           lasso={lasso}
@@ -1104,9 +1250,11 @@ export function Editor({
           onRenameTopic={(map, topicId) => promptTopic(map, topicId, 'rename')}
           api={canvas}
           present={present}
+          presentationRect={presentation?.following ? presentingScene?.rect : undefined}
+          sceneFrame={sceneFrame && { rect: sceneFrame.rect, pan: sceneFrame.pan, onRect: changeSceneFrame }}
           notice={notice}
         />
-        {!present && (
+        {!present && !sceneFrame && (
           <>
             <div className="tool-rail" role="toolbar" aria-label="Ferramentas do quadro">
               {tools.map(({ id, name, key, icon: Icon }, index) => (
@@ -1383,23 +1531,23 @@ export function Editor({
             </div>
           </>
         )}
-        {draftStatus.kind === 'error' ? (
+        {!present && (draftStatus.kind === 'error' ? (
           <div className="draft-status draft-error" role="alert">
             <span>Falha no rascunho de recuperação. {draftStatus.message}</span>
             <button className="text-button" onClick={() => void writer.flush()}>Tentar novamente</button>
           </div>
-        ) : !present && dirty && draftStatus.kind === 'saved' && (
+        ) : !present && !sceneFrame && dirty && draftStatus.kind === 'saved' && (
           <div className="draft-status" aria-live="polite">
             Rascunho recuperável às {new Date(draftStatus.time).toLocaleTimeString('pt-BR')}
           </div>
-        )}
-        {present && (
-          <button className="btn presentation-exit" onClick={() => presentation(false)}>
+        ))}
+        {present && !presentingScene && (
+          <button className="btn presentation-exit" onClick={() => endPresentation()}>
             <X size={16} /> Sair da apresentação
           </button>
         )}
-        <div className="view-dock">
-          {!present && (
+        {!presentingScene && <div className="view-dock">
+          {!present && !sceneFrame && (
             <>
               <IconButton
                 label="Ativar ou desativar grade"
@@ -1433,7 +1581,7 @@ export function Editor({
           >
             <Expand />
           </IconButton>
-          {!present && !mode && (
+          {!present && !mode && !sceneFrame && (
             <button className="btn quiet scene-toggle" type="button" ref={scenesButton}
               aria-label="Cenas" title="Cenas do quadro" aria-expanded={scenesOpen}
               aria-controls={scenesOpen ? 'board-scenes' : undefined}
@@ -1441,19 +1589,26 @@ export function Editor({
               <ListOrdered /> <span>Cenas</span>
             </button>
           )}
-          {!present && (
+          {!present && !sceneFrame && (
             <IconButton label="Atalhos do teclado" onClick={() => setHelp(true)}>
               <CircleHelp />
             </IconButton>
           )}
-        </div>
+        </div>}
         {scenesOpen && !present && !outlineMap && !mode && (
           <BoardScenesPanel board={board} onClose={closeScenes}
-            onCapture={captureScene} onLocate={locateScene} onRename={scene => setScenePrompt({ kind: 'rename', scene })}
+            selectedSceneId={selectedScene?.id} onPresent={scene => startPresentation(scene.id)}
+            onCapture={captureScene} onDraw={() => startSceneFrame()} onAdjust={startSceneFrame}
+            onLocate={locateScene} onRename={scene => setScenePrompt({ kind: 'rename', scene })}
             onMove={(scene, offset) => change(moveBoardScene(current(), scene.id, offset))}
             onRemove={scene => change(removeBoardScene(current(), scene.id))} />
         )}
       </div>
+      {presentation && presentingScene && (
+        <ScenePresentation scenes={scenes} index={presentingIndex} following={presentation.following}
+          onCommand={stepPresentation} onJump={jumpPresentation}
+          onZoom={factor => canvas.current?.zoom(factor)} onExit={() => endPresentation()} />
+      )}
       <input
         type="file"
         ref={imageInput}
@@ -1532,6 +1687,14 @@ export function Editor({
         }} />}
       {scenePrompt && (
         <SceneTitleDialog prompt={scenePrompt} onClose={() => setScenePrompt(undefined)} onSubmit={saveScene} />
+      )}
+      {sceneCoordinates && (
+        <SceneFrameCoordinates initial={sceneCoordinates} onClose={() => setSceneCoordinates(undefined)}
+          onSubmit={rect => {
+            changeSceneFrame(rect);
+            setSceneCoordinates(undefined);
+            requestAnimationFrame(() => canvas.current?.frameScene(rect, sceneFrameMargin));
+          }} />
       )}
       {outlinePaste && (
         <OutlinePasteDialog text={outlinePaste.text}
