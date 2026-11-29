@@ -4,6 +4,7 @@ export type Point = { x: number; y: number };
 export type Camera = Point & { zoom: number };
 export type Bounds = Point & { w: number; h: number };
 export type ShapeKind = 'process' | 'decision' | 'terminal';
+export type InkTip = 'none' | 'arrow' | 'both';
 export type Tool = 'select' | 'hand' | 'pen' | 'marker' | 'eraser' | 'text' | 'shape' | 'connect' | 'mind-map';
 // Optional in v1 and v2: a reader that ignores them still keeps the whole lesson content.
 // `group` joins objects in a single-level group. `locked` protects an object or every member of a group.
@@ -14,6 +15,10 @@ export type Ink = Protection & Point & {
   color: string;
   width: number;
   marker: boolean;
+  /** Missing in older packages: retain the historical marker/pen opacity. */
+  opacity?: number;
+  /** Optional stroke endpoints, not flowchart connectors. */
+  tip?: InkTip;
   points: Point[];
 };
 export type Caption = Protection & Point & { id: string; kind: 'text'; text: string; color: string; size: number };
@@ -320,6 +325,30 @@ export function pathData(ink: Ink): string {
   }
   return d.join(' ');
 }
+export function inkTipData(ink: Ink): string {
+  const points = ink.points;
+  const tip = ink.tip ?? 'none';
+  if (tip === 'none' || points.length < 2) return '';
+  const tangent = (end: Point, candidates: Point[]) =>
+    candidates.find((point) => Math.hypot(point.x - end.x, point.y - end.y) > 1e-6);
+  const head = (end: Point, near: Point) => {
+    const angle = Math.atan2(end.y - near.y, end.x - near.x);
+    const length = Math.min(14, Math.max(7, ink.width * 2.4));
+    const spread = 0.48;
+    const a = { x: end.x - length * Math.cos(angle - spread), y: end.y - length * Math.sin(angle - spread) };
+    const b = { x: end.x - length * Math.cos(angle + spread), y: end.y - length * Math.sin(angle + spread) };
+    return `M ${a.x} ${a.y} L ${end.x} ${end.y} L ${b.x} ${b.y}`;
+  };
+  const first = points[0], last = points[points.length - 1];
+  const second = tangent(first, points.slice(1));
+  const before = tangent(last, points.slice(0, -1).reverse());
+  const starts = tip === 'both' && second ? head(first, second) : '';
+  const ends = before ? head(last, before) : '';
+  return [starts, ends].filter(Boolean).join(' ');
+}
+export function inkOpacity(ink: Ink): number {
+  return Math.max(0.05, Math.min(1, ink.opacity ?? (ink.marker ? 0.35 : 1)));
+}
 export function paintedInkBounds(ink: Ink): Bounds {
   let start = ink.points[0];
   let left = start.x, right = start.x, top = start.y, bottom = start.y;
@@ -336,8 +365,8 @@ export function paintedInkBounds(ink: Ink): Bounds {
     bottom = Math.max(bottom, y, end.y);
     start = end;
   }
-  const pad = ink.width / 2;
-  return { x: ink.x + left - pad, y: ink.y + top - pad, w: right - left + ink.width, h: bottom - top + ink.width };
+  const pad = Math.max(ink.width / 2, ink.tip && ink.tip !== 'none' ? 14 : 0);
+  return { x: ink.x + left - pad, y: ink.y + top - pad, w: right - left + 2 * pad, h: bottom - top + 2 * pad };
 }
 const center = (b: Bounds) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 function anchor(figure: Figure, towards: Point): Point {
@@ -394,7 +423,7 @@ export function bounds(item: Item, lines?: Map<string, [Point, Point]>): Bounds 
       top = Math.min(top, p.y);
       bottom = Math.max(bottom, p.y);
     }
-    const pad = item.width / 2;
+    const pad = Math.max(item.width / 2, item.tip && item.tip !== 'none' ? 14 : 0);
     return {
       x: item.x + left - pad,
       y: item.y + top - pad,

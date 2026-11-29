@@ -36,6 +36,7 @@ import {
   LockOpen,
   ListTree,
   ListOrdered,
+  BookmarkPlus,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { DesktopOpen } from './DesktopOpen';
@@ -74,6 +75,10 @@ import { exportPackage, importPackage, openWorkspace } from './storage';
 import type { OpenBoard, Workspace } from './storage';
 import { thumbnail } from './scene';
 import { IconButton, Mark, Modal, OpenFileButton, errorMessage } from './ui';
+import { PresetManager } from './PresetManager';
+import { readPresets, savePresets } from './presets';
+import type { Preset } from './presets';
+import { PresetSample } from './PresetSample';
 
 type Destination = 'library' | 'close' | OpenBoard;
 type FileOperation = 'read' | 'write' | 'leave' | null;
@@ -196,7 +201,9 @@ export function Editor({
   const [entry, setEntry] = useState(initial.entry),
     file = useRef(initial.entry);
   const [tool, setTool] = useState<Tool>('pen'),
-    [brush, setBrush] = useState<Brush>({ color: colors[1][1], width: 4, size: 30, shape: 'process' });
+    [brush, setBrush] = useState<Brush>({ color: colors[1][1], width: 4, size: 30, shape: 'process', markerOpacity: 0.35, tip: 'none' });
+  const [presets, setPresets] = useState<Preset[]>(readPresets),
+    [presetsOpen, setPresetsOpen] = useState(false);
   const [selection, setSelection] = useState<string[]>([]),
     [selectedTopic, setSelectedTopic] = useState<string>(),
     [present, setPresent] = useState(false),
@@ -366,6 +373,17 @@ export function Editor({
       setSelection([]);
       setOutlineId(undefined);
     }
+  }
+  function applyPreset(preset: Preset) {
+    canvas.current?.finish();
+    setBrush((current) => ({ ...current, color: preset.color, width: preset.width, markerOpacity: preset.opacity, tip: preset.tip }));
+    setTool(preset.tool);
+    setSelection([]);
+    setOutlineId(undefined);
+    setSelectedTopic(undefined);
+  }
+  function updatePresets(next: Preset[]) {
+    setPresets(savePresets(next));
   }
   // Selecting any member of a group selects the whole group.
   function selectItem(id: string | null, topicId?: string) {
@@ -806,6 +824,11 @@ export function Editor({
         return;
       }
       if (editing) return;
+      if (!cmd && !e.altKey && !e.shiftKey && e.key >= '1' && e.key <= '3' && presets[Number(e.key) - 1]) {
+        e.preventDefault();
+        applyPreset(presets[Number(e.key) - 1]);
+        return;
+      }
       if (cmd && e.key.toLowerCase() === 'f' && !present && !outlineMap) {
         e.preventDefault();
         startView('search');
@@ -1126,7 +1149,7 @@ export function Editor({
                 </div>
               ))}
             </div>
-            {(showColor || (chosen.length > 0 && tool === 'select')) && (
+            {(showColor || (chosen.length > 0 && tool === 'select') || presets.length > 0) && (
               <div className="property-bar">
                 <div className="property-name" title={tool === 'select' ? selectionName : undefined}>
                   {tool === 'select' ? selectionName : activeName}
@@ -1205,6 +1228,33 @@ export function Editor({
                         </option>
                       ))}
                     </select>
+                  </label>
+                )}
+                <div className="tool-presets" role="group" aria-label="Favoritos de ferramentas">
+                  {presets.slice(0, 3).map((preset, index) => (
+                    <button key={preset.id} className="tool-preset" onClick={() => applyPreset(preset)}
+                      aria-label={`Aplicar favorito: ${preset.name}`}
+                      title={`${preset.name} — ${preset.tool === 'marker' ? 'marca-texto' : 'caneta'}, ${preset.width} px (atalho ${index + 1})`}>
+                      <PresetSample preset={preset} />
+                      <span>{preset.name}</span>
+                    </button>
+                  ))}
+                  <button className="tool-preset-manage" onClick={() => setPresetsOpen(true)} aria-label="Gerenciar estojo de ferramentas" title="Gerenciar favoritos">
+                    <BookmarkPlus size={17} /><span>Estojo</span>
+                  </button>
+                </div>
+                {tool === 'pen' && (
+                  <label className="size-select">
+                    <span>Pontas</span>
+                    <select aria-label="Pontas da caneta" value={brush.tip} onChange={(e) => setBrush({ ...brush, tip: e.target.value as Brush['tip'] })}>
+                      <option value="none">Sem seta</option><option value="arrow">Uma seta</option><option value="both">Duas setas</option>
+                    </select>
+                  </label>
+                )}
+                {tool === 'marker' && (
+                  <label className="marker-opacity">
+                    <span>Opacidade {Math.round(brush.markerOpacity * 100)}%</span>
+                    <input aria-label="Opacidade do marca-texto" type="range" min="5" max="80" value={Math.round(brush.markerOpacity * 100)} onChange={(e) => setBrush({ ...brush, markerOpacity: +e.target.value / 100 })} />
                   </label>
                 )}
                 {showText && (
@@ -1374,9 +1424,12 @@ export function Editor({
           </div>
         )}
         {present && (
-          <button className="btn presentation-exit" onClick={() => presentation(false)}>
-            <X size={16} /> Sair da apresentação
-          </button>
+          <div className="presentation-actions">
+            <span>Estojo: 1, 2 ou 3</span>
+            <button className="btn presentation-exit" onClick={() => presentation(false)}>
+              <X size={16} /> Sair da apresentação
+            </button>
+          </div>
         )}
         <div className="view-dock">
           {!present && (
@@ -1447,6 +1500,7 @@ export function Editor({
           void canvas.current?.images(files);
         }}
       />
+      {presetsOpen && <PresetManager presets={presets} onChange={updatePresets} onClose={() => setPresetsOpen(false)} brush={brush} tool={tool === 'marker' ? 'marker' : 'pen'} />}
       {help && (
         <Modal title="Atalhos do quadro" onClose={() => setHelp(false)}>
           <div className="shortcut-list">
@@ -1466,6 +1520,7 @@ export function Editor({
               ['Bloquear ou desbloquear', 'Ctrl+Shift+L'],
               ['Mover a seleção', 'Setas / Shift+setas'],
               ['Salvar / exportar', 'Ctrl+S / Ctrl+Shift+S'],
+              ['Aplicar favorito do estojo', '1 / 2 / 3'],
               ['Concluir um texto', 'Ctrl+Enter'],
               ['Cancelar a edição em andamento', 'Esc'],
               ['Excluir seleção', 'Delete'],

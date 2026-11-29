@@ -10,7 +10,7 @@ import {
   pack,
   unpack,
 } from '../src/archive.ts';
-import { blank, edges, fit, initialCamera, lesson, removeItems, world, zoomAt } from '../src/model.ts';
+import { blank, edges, fit, initialCamera, inkTipData, lesson, removeItems, world, zoomAt } from '../src/model.ts';
 import { importPackage, listCards } from '../src/storage.ts';
 
 const png = Uint8Array.from(
@@ -45,7 +45,7 @@ test('uma aula produzida pela v0.1.0 mantém identidade, vínculos e mídia ao p
   assert.deepEqual(Object.keys(entries).sort(), ['assets/esquema.png', 'board.json', 'card.json']);
   assert.deepEqual(entries['assets/esquema.png'], original['assets/esquema.png']);
   assert.deepEqual(JSON.parse(strFromU8(entries['board.json'])), {
-    ...manifest, board: { ...manifest.board, title },
+    ...manifest, version: 1, board: { ...manifest.board, title },
   });
   const reopened = await importPackage(new File([bytes], 'transferido.wbs'));
   assert.deepEqual(reopened.board, board);
@@ -121,6 +121,8 @@ test('pacote preserva objetos fora do enquadramento, câmera, conteúdo Unicode 
     color: '#ee44cc',
     width: 16,
     marker: true,
+    opacity: 0.48,
+    tip: 'both',
     points: [
       { x: 0, y: 0 },
       { x: 528, y: 883 },
@@ -131,6 +133,14 @@ test('pacote preserva objetos fora do enquadramento, câmera, conteúdo Unicode 
   assert.deepEqual(Object.keys(entries).sort(), ['assets/photo.png', 'board.json', 'card.json']);
   assert.equal(cardFromPrefix(bytes.slice(0, HEADER_SIZE)).title, b.title);
   assert.deepEqual(unpack(bytes), { board: { ...b, assets: { photo: b.assets.photo } }, camera });
+  assert.equal(JSON.parse(strFromU8(entries['board.json'])).version, 4);
+  assert.equal(inkTipData(b.items.at(-1)).startsWith('M '), true);
+  assert.equal(inkTipData({ ...b.items.at(-1), tip: 'arrow' }).includes('L '), true);
+  const tiny = { ...b.items.at(-1), width: 2, tip: 'both', points: [{ x: 0, y: 0 }, { x: 1e-5, y: 0 }] };
+  assert.doesNotMatch(inkTipData(tiny), /NaN|Infinity/);
+  const duplicateEnds = { ...tiny, points: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 0 }] };
+  assert.equal((inkTipData(duplicateEnds).match(/M /g) ?? []).length, 2);
+  assert.equal(inkTipData({ ...tiny, points: [{ x: 0, y: 0 }, { x: 0, y: 0 }] }), '');
 });
 
 test('biblioteca lê apenas o prefixo do pacote e tolera prévia ausente', () => {

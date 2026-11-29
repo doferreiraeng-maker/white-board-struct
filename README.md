@@ -102,12 +102,12 @@ Também é possível usar **Abrir arquivo** com uma aula em andamento. O editor 
 
 ### Contrato do formato .wbs
 
-Quadros sem mapas mentais nem cenas são gravados no formato **v1**, usado pela versão 0.1.0 do aplicativo. Quadros com mapas mas sem cenas usam o formato **v2**. Quadros com cenas usam **v3**. O número em `board.json` identifica a estrutura dos dados e evolui independentemente da versão do aplicativo.
+Quadros sem mapas mentais, cenas ou estilos de tinta novos são gravados no formato **v1**, usado pela versão 0.1.0 do aplicativo. Quadros com mapas mas sem cenas usam o formato **v2**. Quadros com cenas usam **v3**. Quadros com opacidade personalizada ou pontas de seta na tinta usam **v4**. O número em `board.json` identifica a estrutura dos dados e evolui independentemente da versão do aplicativo.
 
-| Entrada do ZIP | Contrato da v1 |
+| Entrada do ZIP | Contrato |
 | --- | --- |
 | `card.json` | Primeiro registro, gravado sem compressão. Contém `title`, `count` e uma `preview` opcional em data URL. A biblioteca lê no máximo os primeiros 64 KiB. Um cartão ausente ou ilegível permite listar a aula pelo nome do arquivo. |
-| `board.json` | JSON UTF-8 com `format` igual a `WhiteboardStruct`, `version` igual a `1`, `board` e `camera`. O quadro contém `id`, `title`, `created`, `grid`, `items` em ordem de desenho e `assets`, que associa cada ID de mídia ao tipo MIME. |
+| `board.json` | JSON UTF-8 com `format` igual a `WhiteboardStruct`, `version` igual a `1`, `2`, `3` ou `4`, `board` e `camera`. O quadro contém `id`, `title`, `created`, `grid`, `items` em ordem de desenho e `assets`, que associa cada ID de mídia ao tipo MIME. |
 | `assets/<id>.<ext>` | Uma entrada por mídia usada. Dois objetos de imagem podem referenciar os mesmos bytes pelo campo `asset`. As extensões são `png`, `jpg`, `webp` e `gif`. |
 
 O leitor v1 aceita a ausência da grade (ligada), da câmera (centro em 0, 0 e zoom de 100%) e do catálogo de mídias (vazio). Uma referência de imagem exige a mídia correspondente. Arestas guardam os IDs das duas formas em `from` e `to`. IDs repetidos, relações sem destino ou valores inválidos impedem a abertura.
@@ -115,6 +115,8 @@ O leitor v1 aceita a ausência da grade (ligada), da câmera (centro em 0, 0 e z
 A v2 mantém o envelope do pacote e acrescenta o objeto `mind-map` em `board.items`. O mapa contém `id`, `x` e `y` (centro do tema no quadro), `rootId` e `topics`. Cada tópico contém `id`, `label` e `parentId`. A raiz usa `parentId: null`. Os demais tópicos têm um pai do mesmo mapa e a ordem dos irmãos segue o vetor `topics`. Um mapa aceita até 500 tópicos com rótulos de até 72 caracteres. Mapas exigem um leitor v2. Quadros v1 reabrem com seus objetos e conexões originais.
 
 A v3 acrescenta `board.scenes`. Cada cena tem um `id` único no roteiro, um `title` de até 180 caracteres e um retângulo `rect` no quadro, com `x`, `y`, `w` e `h`. A ordem do vetor é a ordem do roteiro. As regiões podem se sobrepor e não contêm cópias nem referências a objetos do quadro. Quadros v1 e v2 abrem com a lista vazia. A versão v3 evita que um leitor antigo descarte o roteiro ao salvar a aula.
+
+A v4 mantém mapas e cenas e permite aos traços de tinta os campos opcionais `opacity` (0,05 a 1) e `tip` (`none`, `arrow` ou `both`). Quando ausentes, a aparência preserva o padrão anterior: marca-texto a 35%, caneta a 100% e sem pontas. Arquivos v1, v2 e v3 continuam abrindo sem alteração. Uma edição com opacidade personalizada ou ponta de seta é gravada como v4 para impedir que uma versão anterior descarte o novo estilo ao salvar.
 
 Os objetos, exceto as setas, aceitam dois campos opcionais em todas as versões. `group` guarda o ID do grupo de um nível ao qual o objeto pertence. `locked: true` indica um objeto bloqueado. Um leitor que ignore esses campos abre a aula com todo o conteúdo. Por isso, eles não exigem uma nova versão do formato.
 

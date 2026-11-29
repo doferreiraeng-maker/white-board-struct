@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Asset, Board, Bounds, Figure, Item, MindMap, Point } from './model';
-import { bounds, edges, labelLines, layoutMindMap, mindMapChildren, paintedInkBounds, pathData, topicFontSize, topicLineHeight } from './model';
+import { bounds, edges, inkOpacity, inkTipData, labelLines, layoutMindMap, mindMapChildren, paintedInkBounds, pathData, topicFontSize, topicLineHeight } from './model';
 import { imageTypes, MAX_IMAGE, validImage } from './archive';
 import { scenePreviewFrame } from './png-size';
 import type { PngFrame } from './png-size';
@@ -161,19 +161,24 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive }: {
   }
   let child;
   if (i.kind === 'ink') {
-    const d = pathData(i);
+    const d = pathData(i), tip = inkTipData(i);
     child = (
       <>
         <path d={d} fill="none" stroke="transparent" strokeWidth={Math.max(12, i.width)} />
+        {tip && <path d={tip} fill="none" stroke="transparent" strokeWidth={Math.max(12, i.width)} />}
         <path
           d={d}
           fill="none"
           stroke={i.color}
           strokeWidth={i.width}
-          opacity={i.marker ? 0.35 : 1}
+          opacity={inkOpacity(i)}
           strokeLinecap="round"
           strokeLinejoin="round"
         />
+        {tip && (
+          <path d={tip} fill="none" stroke={i.color} strokeWidth={i.width}
+            opacity={inkOpacity(i)} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+        )}
       </>
     );
   } else if (i.kind === 'image') {
@@ -414,8 +419,10 @@ async function paintScene(ctx: CanvasRenderingContext2D, scene: RasterScene) {
     if (i.kind === 'ink') {
       ctx.strokeStyle = i.color;
       ctx.lineWidth = i.width;
-      ctx.globalAlpha = i.marker ? 0.35 : 1;
+      ctx.globalAlpha = inkOpacity(i);
       ctx.stroke(new Path2D(pathData(i)));
+      const tip = inkTipData(i);
+      if (tip) ctx.stroke(new Path2D(tip));
     } else if (i.kind === 'text') {
       ctx.fillStyle = i.color;
       ctx.font = `500 ${i.size}px Barlow, sans-serif`;

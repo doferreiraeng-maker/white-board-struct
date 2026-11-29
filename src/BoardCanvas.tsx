@@ -20,7 +20,7 @@ export const shapeNames: Record<ShapeKind, string> = {
   decision: 'Decisão',
   terminal: 'Início / fim',
 };
-export type Brush = { color: string; width: number; size: number; shape: ShapeKind };
+export type Brush = { color: string; width: number; size: number; shape: ShapeKind; markerOpacity: number; tip: 'none' | 'arrow' | 'both' };
 export type CanvasActions = {
   finish(): void;
   cancel(): void;
@@ -615,6 +615,8 @@ export function BoardCanvas(p: Props) {
           width: p.brush.width * (marker ? 4 : 1),
           color: p.brush.color,
           marker,
+          opacity: marker ? p.brush.markerOpacity : 1,
+          tip: marker ? 'none' : p.brush.tip,
         };
       p.select(null);
       gesture.current = { type: 'ink', id: e.pointerId, item: ink };

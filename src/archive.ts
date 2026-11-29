@@ -75,6 +75,8 @@ function isItem(v: unknown): v is Item {
       color(v.color) &&
       positive(v.width, 160) &&
       typeof v.marker === 'boolean' &&
+      (v.opacity === undefined || (number(v.opacity) && v.opacity >= 0.05 && v.opacity <= 1)) &&
+      (v.tip === undefined || v.tip === 'none' || v.tip === 'arrow' || v.tip === 'both') &&
       Array.isArray(v.points) &&
       v.points.length > 0 &&
       v.points.every(point)
@@ -176,7 +178,8 @@ function writeManifest(board: Board, camera: Camera, assets: Record<string, stri
   const bytes = strToU8(
     JSON.stringify({
       format: FORMAT,
-      version: hasScenes ? 3 : maps.length ? 2 : 1,
+      version: board.items.some((item) => item.kind === 'ink' && (item.opacity !== undefined || item.tip !== undefined))
+        ? 4 : hasScenes ? 3 : maps.length ? 2 : 1,
       board: { id, title, created, grid, items, assets, ...(hasScenes ? { scenes } : {}) },
       camera,
     }),
@@ -240,17 +243,17 @@ function readManifest(raw: Uint8Array) {
   if (!object(manifest) || manifest.format !== FORMAT) throw broken();
   const version = manifest.version;
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) throw broken();
-  if (version === 1 || version === 2 || version === 3) return normalizeManifest(manifest, version);
+  if (version === 1 || version === 2 || version === 3 || version === 4) return normalizeManifest(manifest, version);
   throw new Error(`O formato .wbs v${version} precisa de uma versão mais recente do WhiteboardStruct.`);
 }
 
-function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2 | 3) {
+function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2 | 3 | 4) {
   const b = manifest.board;
   if (!object(b)) throw broken();
   const grid = b.grid === undefined ? defaultGrid : b.grid;
   const media = b.assets === undefined ? {} : b.assets;
   const camera = manifest.camera === undefined ? { ...initialCamera } : manifest.camera;
-  const scenes = version === 3 ? b.scenes : [];
+  const scenes = version === 4 ? (b.scenes ?? []) : version === 3 ? b.scenes : [];
   if (
     !id(b.id) ||
     !string(b.title, 180) ||
