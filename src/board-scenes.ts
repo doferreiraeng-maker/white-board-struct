@@ -42,14 +42,23 @@ export function captureView(camera: Camera, view: View): Bounds | undefined {
 }
 
 // Fit the same world-space rectangle on either axis without stretching it.
-export function frameScene({ x, y, w, h }: Bounds, view: View, margin = 0): Camera | undefined {
+function containScene({ x, y, w, h }: Bounds, view: View, margin: number, zoomFloor: number): Camera | undefined {
   if (!validView(view)) return;
   const inset = Math.max(0, Math.min(margin, view.w / 4, view.h / 4));
   return {
     x: x + w / 2,
     y: y + h / 2,
-    zoom: Math.max(minMapFitZoom, Math.min(12, (view.w - inset * 2) / w, (view.h - inset * 2) / h)),
+    zoom: Math.max(zoomFloor, Math.min(12, (view.w - inset * 2) / w, (view.h - inset * 2) / h)),
   };
+}
+
+export function frameScene(rect: Bounds, view: View, margin = 0) {
+  return containScene(rect, view, margin, minMapFitZoom);
+}
+
+export function framePresentationScene(rect: Bounds, view: View) {
+  // Presentation is transient and can zoom out below the saved editor camera's floor.
+  return containScene(rect, view, 20, 0);
 }
 
 export function addBoardScene(board: Board, title: string, rect: Bounds): Board {

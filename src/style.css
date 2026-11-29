@@ -973,6 +973,7 @@ kbd {
   background: transparent;
 }
 .scene-locate:hover { background: #f1f2f8; }
+.scene-locate[aria-current] { background: #e8f3fa; }
 .scene-preview {
   flex: 0 0 76px;
   width: 76px;
@@ -1117,6 +1118,51 @@ kbd {
   right: 17px;
   min-height: 32px;
   font-size: 13px;
+}
+.scene-presentation {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 7px 16px;
+  border-top: 1px solid #dce3ea;
+  background: #f7f9fb;
+}
+.presentation-route, .presentation-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.presentation-route {
+  flex: 1 1 450px;
+  max-width: 630px;
+  min-width: 0;
+}
+.presentation-route select {
+  min-width: 0;
+  flex: 1;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid #cbd6e0;
+  border-radius: 6px;
+  background: white;
+  text-overflow: ellipsis;
+}
+.presentation-count, .presentation-exploring {
+  padding: 0 4px;
+  color: #4c6071;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.presentation-count { font-variant-numeric: tabular-nums; }
+.presentation-exploring { font-size: 12px; }
+.presentation-tools { flex: none; }
+.presentation-leave { min-height: 34px; padding: 0 9px; font-size: 13px; }
+@media (max-width: 650px) {
+  .scene-presentation { flex-wrap: wrap; padding: 5px 8px; }
+  .presentation-route { flex-basis: 100%; max-width: none; }
+  .presentation-tools { margin-left: auto; }
 }
 dialog {
   width: min(465px, calc(100vw - 32px));

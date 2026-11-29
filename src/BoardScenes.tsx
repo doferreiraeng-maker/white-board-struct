@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { ChevronDown, ChevronUp, Image as ImageIcon, Pencil, Plus, Scan, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Image as ImageIcon, Pencil, Play, Plus, Scan, Trash2, X } from 'lucide-react';
 import { MAX_SCENE_TITLE } from './board-scenes';
 import type { Board, BoardScene, Bounds } from './model';
 import { createSceneThumbnailRenderer } from './scene';
@@ -93,13 +93,16 @@ function ScenePreviewImage({ rect, draw }: { rect: Bounds; draw: DrawThumbnail }
     : <ImageIcon />;
 }
 
-export function BoardScenesPanel({ board, onClose, onCapture, onDraw, onAdjust, onLocate, onRename, onMove, onRemove }: {
+export function BoardScenesPanel({ board, selectedSceneId, onClose, onCapture, onDraw, onAdjust, onLocate,
+  onPresent, onRename, onMove, onRemove }: {
   board: Board;
+  selectedSceneId?: string;
   onClose(): void;
   onCapture(): void;
   onDraw(): void;
   onAdjust(scene: BoardScene): void;
   onLocate(scene: BoardScene): void;
+  onPresent(scene: BoardScene): void;
   onRename(scene: BoardScene): void;
   onMove(scene: BoardScene, offset: -1 | 1): void;
   onRemove(scene: BoardScene): void;
@@ -144,6 +147,7 @@ export function BoardScenesPanel({ board, onClose, onCapture, onDraw, onAdjust, 
           {scenes.map((s, index) => (
             <li key={s.id} className="board-scene-row">
               <button className="scene-locate" type="button" aria-label={'Ir para cena ' + s.title}
+                aria-current={s.id === selectedSceneId ? 'location' : undefined}
                 aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" title={s.title} ref={element => {
                   if (element) locations.current.set(s.id, element);
                   else locations.current.delete(s.id);
@@ -161,6 +165,7 @@ export function BoardScenesPanel({ board, onClose, onCapture, onDraw, onAdjust, 
                 <span className="scene-title">{s.title}</span>
               </button>
               <span className="scene-actions">
+                <IconButton label={'Apresentar a partir de ' + s.title} onClick={() => onPresent(s)}><Play /></IconButton>
                 <IconButton label={'Ajustar moldura de ' + s.title} onClick={() => onAdjust(s)}><Scan /></IconButton>
                 <IconButton label={'Renomear cena ' + s.title} onClick={() => onRename(s)}><Pencil /></IconButton>
                 <IconButton label={'Subir cena ' + s.title} disabled={index === 0} onClick={() => move(index, -1)}>

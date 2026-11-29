@@ -18,6 +18,7 @@ from outline_smoke import check_outline
 from png_smoke import check_png_export
 from scenes_smoke import check_scene_previews, check_scenes
 from scene_frames_smoke import check_scene_frames
+from presentation_smoke import check_free_presentation, check_scene_presentation
 from activation_smoke import check_activation_queue
 from conflicts_smoke import check_file_conflicts, check_folder_conflicts
 from mind_map_smoke import check_branch_placement, check_layout_modes, check_visibility, check_branch_moves, check_mind_map, check_mind_map_keyboard, check_mind_map_touch
@@ -495,6 +496,8 @@ def main():
             check_scenes(browser, url, Path(tmp))
             check_scene_previews(browser, url)
             check_scene_frames(browser, url, Path(tmp))
+            check_scene_presentation(browser, url, Path(tmp))
+            check_free_presentation(browser, url)
             check_workspace_switching(browser, url)
             check_activation_queue(browser, url, ROOT / "tests" / "fixtures" / "whiteboardstruct-0.1.0.wbs")
             check_file_conflicts(browser, url)

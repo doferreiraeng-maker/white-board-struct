@@ -1,8 +1,8 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { Ref, PointerEvent as ReactPointerEvent } from 'react';
 import { Lock } from 'lucide-react';
 import { minMapFitZoom, bounds, edges, fit, removeItems, uid, world, zoomAt } from './model';
-import { captureView, dragSceneFrame, frameScene, sceneRectBetween } from './board-scenes';
+import { captureView, dragSceneFrame, framePresentationScene, frameScene, sceneRectBetween } from './board-scenes';
 import type { SceneFrameGrip } from './board-scenes';
 import type { Board, Bounds, Camera, Caption, Figure, Ink, Item, MindMap, Picture, Point, ShapeKind, Tool } from './model';
 import { moveItems, protectedIds, unlockedIds, withGroups } from './groups';
@@ -49,7 +49,7 @@ type Props = {
   onPendingChange: (pending: boolean) => void;
   onEditActivity: () => void;
   camera: Camera;
-  onCamera: (v: Camera) => void;
+  onCamera: (v: Camera, source?: 'presentation-fit') => void;
   tool: Tool;
   setTool: (v: Tool) => void;
   brush: Brush;
@@ -64,6 +64,7 @@ type Props = {
   outlineFocus?: (mapId: string, topicId: string) => void;
   onRenameTopic: (map: MindMap, topicId: string) => void;
   present: boolean;
+  presentationRect?: Bounds;
   sceneFrame?: { rect?: Bounds; pan: boolean; onRect(rect: Bounds): void };
   notice: (s: string) => void;
   api: Ref<CanvasActions>;
@@ -147,10 +148,10 @@ export function BoardCanvas(p: Props) {
   }, [editingId]);
   const camera = useRef(p.camera);
   camera.current = p.camera;
-  const setCamera = (v: Camera) => {
+  const setCamera = useCallback((v: Camera, source?: 'presentation-fit') => {
     camera.current = v;
-    p.onCamera(v);
-  };
+    p.onCamera(v, source);
+  }, [p.onCamera]);
   const editTo = (v: Edit | null) => {
     const changed = textChanged(v) || textChanged(editRef.current);
     editRef.current = v;
@@ -394,15 +395,26 @@ export function BoardCanvas(p: Props) {
     },
     duplicate: clipboard.duplicate,
   }));
-  // Entering or leaving frame editing changes the canvas height before the next gesture.
+  // The frame editor and the presenter bar change the canvas height on entry and exit.
   useLayoutEffect(() => {
     const el = host.current!;
-    const resize = () => setView({ w: el.clientWidth, h: el.clientHeight });
+    const resize = () => {
+      const w = el.clientWidth, h = el.clientHeight;
+      setView(previous => previous.w === w && previous.h === h ? previous : { w, h });
+    };
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [frameEditing]);
+  }, [frameEditing, p.present]);
+  useLayoutEffect(() => {
+    const el = host.current, rect = p.presentationRect;
+    if (!el || !rect) return;
+    const next = framePresentationScene(rect, { w: el.clientWidth, h: el.clientHeight });
+    const current = camera.current;
+    if (next && (next.x !== current.x || next.y !== current.y || next.zoom !== current.zoom))
+      setCamera(next, 'presentation-fit');
+  }, [p.presentationRect, view, setCamera]);
   useEffect(() => {
     setSource(null);
   }, [p.tool]);
@@ -425,13 +437,13 @@ export function BoardCanvas(p: Props) {
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
-  }, [view, p.onCamera]);
+  }, [view, setCamera]);
   useEffect(() => {
     const editable = (target: EventTarget | null) =>
       target instanceof Element &&
       !!target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),dialog,[role=dialog],[data-scenes-panel]');
     const down = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || p.present) return;
       if (p.sceneFrame && e.code !== 'Space') return;
       if (!editable(e.target) && !clipboardBlocked() && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey &&
           e.target instanceof Element && e.target.hasAttribute('data-topic')) {
@@ -819,13 +831,11 @@ export function BoardCanvas(p: Props) {
       style={{ backgroundColor: boardPaper }}
       className={'board-surface cursor-' + cursor}
       onDragOver={(e) => {
-        if (!p.present && e.dataTransfer.types.includes('Files')) e.preventDefault();
+        if (e.dataTransfer.types.includes('Files')) e.preventDefault();
       }}
       onDrop={(e) => {
-        if (!p.present) {
-          e.preventDefault();
-          if (!p.sceneFrame) void insertImages([...e.dataTransfer.files], toWorld({ x: e.clientX, y: e.clientY }));
-        }
+        e.preventDefault();
+        if (!p.present && !p.sceneFrame) void insertImages([...e.dataTransfer.files], toWorld({ x: e.clientX, y: e.clientY }));
       }}
     >
       <span id="mind-map-keyboard-help" className="visually-hidden">
