@@ -4,6 +4,7 @@ export type Point = { x: number; y: number };
 export type Camera = Point & { zoom: number };
 export type Bounds = Point & { w: number; h: number };
 export type ShapeKind = 'process' | 'decision' | 'terminal';
+export type InkTip = 'none' | 'arrow' | 'both';
 export type Tool = 'select' | 'hand' | 'pen' | 'marker' | 'eraser' | 'text' | 'shape' | 'connect' | 'mind-map';
 // Optional in v1 and v2: a reader that ignores them still keeps the whole lesson content.
 // `group` joins objects in a single-level group. `locked` protects an object or every member of a group.
@@ -14,6 +15,10 @@ export type Ink = Protection & Point & {
   color: string;
   width: number;
   marker: boolean;
+  /** Missing in older packages: retain the historical marker/pen opacity. */
+  opacity?: number;
+  /** Optional stroke endpoints, not flowchart connectors. */
+  tip?: InkTip;
   points: Point[];
 };
 export type Caption = Protection & Point & { id: string; kind: 'text'; text: string; color: string; size: number };
@@ -55,6 +60,7 @@ export type Board = {
 export type BoardDocument = { board: Board; camera: Camera };
 export const initialCamera: Camera = { x: 0, y: 0, zoom: 1 };
 export const defaultGrid = true;
+export const defaultMarkerOpacity = 0.35;
 export const minMapFitZoom = 0.0001;
 export const colors = [
   ['Grafite', '#26334b'],
@@ -320,6 +326,46 @@ export function pathData(ink: Ink): string {
   }
   return d.join(' ');
 }
+function inkTipLines(ink: Ink): [Point, Point, Point][] {
+  const points = ink.points;
+  const heads: [Point, Point, Point][] = [];
+  if (!ink.tip || ink.tip === 'none' || points.length < 2) return heads;
+  const head = (index: number, step: number) => {
+    const end = points[index];
+    let next = index + step;
+    while (next >= 0 && next < points.length &&
+      Math.hypot(points[next].x - end.x, points[next].y - end.y) <= 1e-6) next += step;
+    if (next < 0 || next >= points.length) return;
+    const near = points[next];
+    const angle = Math.atan2(end.y - near.y, end.x - near.x);
+    const length = Math.min(14, Math.max(7, ink.width * 2.4));
+    const spread = 0.48;
+    const a = { x: end.x - length * Math.cos(angle - spread), y: end.y - length * Math.sin(angle - spread) };
+    const b = { x: end.x - length * Math.cos(angle + spread), y: end.y - length * Math.sin(angle + spread) };
+    heads.push([a, end, b]);
+  };
+  if (ink.tip === 'both') head(0, 1);
+  head(points.length - 1, -1);
+  return heads;
+}
+export function inkTipData(ink: Ink): string {
+  return inkTipLines(ink).map(([a, end, b]) => `M ${a.x} ${a.y} L ${end.x} ${end.y} L ${b.x} ${b.y}`).join(' ');
+}
+export function inkOpacity(ink: Ink): number {
+  return ink.opacity ?? (ink.marker ? defaultMarkerOpacity : 1);
+}
+function withInkTips(ink: Ink, left: number, top: number, right: number, bottom: number): Bounds {
+  for (const line of inkTipLines(ink)) {
+    for (const p of line) {
+      left = Math.min(left, p.x);
+      right = Math.max(right, p.x);
+      top = Math.min(top, p.y);
+      bottom = Math.max(bottom, p.y);
+    }
+  }
+  const pad = ink.width / 2;
+  return { x: ink.x + left - pad, y: ink.y + top - pad, w: right - left + ink.width, h: bottom - top + ink.width };
+}
 export function paintedInkBounds(ink: Ink): Bounds {
   let start = ink.points[0];
   let left = start.x, right = start.x, top = start.y, bottom = start.y;
@@ -336,8 +382,7 @@ export function paintedInkBounds(ink: Ink): Bounds {
     bottom = Math.max(bottom, y, end.y);
     start = end;
   }
-  const pad = ink.width / 2;
-  return { x: ink.x + left - pad, y: ink.y + top - pad, w: right - left + ink.width, h: bottom - top + ink.width };
+  return withInkTips(ink, left, top, right, bottom);
 }
 const center = (b: Bounds) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 function anchor(figure: Figure, towards: Point): Point {
@@ -394,13 +439,7 @@ export function bounds(item: Item, lines?: Map<string, [Point, Point]>): Bounds 
       top = Math.min(top, p.y);
       bottom = Math.max(bottom, p.y);
     }
-    const pad = item.width / 2;
-    return {
-      x: item.x + left - pad,
-      y: item.y + top - pad,
-      w: right - left + 2 * pad,
-      h: bottom - top + 2 * pad,
-    };
+    return withInkTips(item, left, top, right, bottom);
   }
   if (item.kind === 'text') {
     const rows = item.text.split('\n');
@@ -469,6 +508,7 @@ export function selectLasso(items: Item[], polygon: Point[], lines?: Map<string,
       return !!line && segmentIntersectsPolygon(line, polygon);
     }
     if (item.kind === 'ink') {
+      const at = (p: Point) => ({ x: item.x + p.x, y: item.y + p.y });
       return (
         item.points.some((p) => inside({ x: item.x + p.x, y: item.y + p.y }, polygon)) ||
         item.points.some(
@@ -482,6 +522,10 @@ export function selectLasso(items: Item[], polygon: Point[], lines?: Map<string,
                 polygon[(n + 1) % polygon.length],
               ),
             ),
+        ) ||
+        inkTipLines(item).some(([a, mid, b]) =>
+          segmentIntersectsPolygon([at(a), at(mid)], polygon) ||
+          segmentIntersectsPolygon([at(mid), at(b)], polygon),
         )
       );
     }

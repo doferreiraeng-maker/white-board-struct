@@ -36,6 +36,7 @@ import {
   LockOpen,
   ListTree,
   ListOrdered,
+  BookmarkPlus,
   LassoSelect,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -62,7 +63,7 @@ import { insertOutline } from './map-outline';
 import type { OutlineRow } from './map-outline';
 import type { Brush, CanvasActions } from './BoardCanvas';
 import {
-  appendMindMapTopic, colors, createMindMap, findDirectionalMindMapTopic, insertMindMapSibling,
+  appendMindMapTopic, colors, createMindMap, defaultMarkerOpacity, findDirectionalMindMapTopic, insertMindMapSibling,
   isMindMapDirection, MAX_MIND_MAP_LABEL, MAX_MIND_MAP_TOPICS, removeItems, renameMindMapTopic, uid,
 } from './model';
 import type { Board, BoardScene, Bounds, Camera, MindMap, Point, ShapeKind, Tool } from './model';
@@ -82,6 +83,10 @@ import { exportPackage, importPackage, openWorkspace } from './storage';
 import type { OpenBoard, Workspace } from './storage';
 import { thumbnail } from './scene';
 import { IconButton, Mark, Modal, OpenFileButton, errorMessage } from './ui';
+import { PresetManager } from './PresetManager';
+import { readPresets, savePresets } from './presets';
+import type { Preset } from './presets';
+import { PresentationPreset, PresetSample } from './PresetSample';
 
 type Destination = 'library' | 'close' | OpenBoard;
 type FileOperation = 'read' | 'write' | 'leave' | null;
@@ -209,7 +214,15 @@ export function Editor({
     file = useRef(initial.entry);
   const [tool, setTool] = useState<Tool>('pen'),
     [lasso, setLasso] = useState(false),
-    [brush, setBrush] = useState<Brush>({ color: colors[1][1], width: 4, size: 30, shape: 'process' });
+    [brush, setBrush] = useState<Brush>({
+      color: colors[1][1], width: 4, size: 30, shape: 'process', markerOpacity: defaultMarkerOpacity, tip: 'none',
+    });
+  const [presets, setPresets] = useState<Preset[]>(readPresets),
+    [presetsOpen, setPresetsOpen] = useState(false),
+    [lastPresetId, setLastPresetId] = useState<string>();
+  const activePreset = presets.find(p => p.id === lastPresetId && p.tool === tool &&
+    p.color === brush.color && p.width === brush.width &&
+    (p.tool === 'pen' ? p.tip === brush.tip : p.opacity === brush.markerOpacity));
   const [selection, setSelection] = useState<string[]>([]),
     [selectedTopic, setSelectedTopic] = useState<string>(),
     [help, setHelp] = useState(false);
@@ -438,6 +451,21 @@ export function Editor({
       setSelection([]);
       setOutlineId(undefined);
     }
+  }
+  function applyPreset(preset: Preset) {
+    if (!present) {
+      canvas.current?.finish();
+      selectItem(null);
+    }
+    setBrush(current => ({
+      ...current, color: preset.color, width: preset.width,
+      ...(preset.tool === 'pen' ? { tip: preset.tip } : { markerOpacity: preset.opacity }),
+    }));
+    setTool(preset.tool);
+    setLastPresetId(preset.id);
+  }
+  function updatePresets(next: Preset[]) {
+    setPresets(savePresets(next));
   }
   // Selecting any member of a group selects the whole group.
   function selectItem(id: string | null, topicId?: string) {
@@ -925,15 +953,22 @@ export function Editor({
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || help || exit || conflict || topicPrompt || outlinePaste || exportDoc || scenePrompt || sceneCoordinates || (e.target instanceof Element && e.target.closest('dialog'))) return;
+      if (e.defaultPrevented || help || presetsOpen || exit || conflict || topicPrompt || outlinePaste || exportDoc || scenePrompt || sceneCoordinates || (e.target instanceof Element && e.target.closest('dialog'))) return;
       const target = e.target instanceof Element ? e.target : null,
         editing = !!target?.closest('input,textarea,select,[contenteditable=true]'),
         cmd = e.ctrlKey || e.metaKey;
+      const favorite = !editing && !cmd && !e.altKey && !e.shiftKey && /^[1-3]$/.test(e.key)
+        ? presets[Number(e.key) - 1] : undefined;
       if (present) {
         if (e.key === 'Escape') {
           e.preventDefault();
           endPresentation();
         } else if (!editing && !cmd && !e.altKey) {
+          if (favorite) {
+            e.preventDefault();
+            if (!e.repeat) applyPreset(favorite);
+            return;
+          }
           if (e.key.toLowerCase() === 'l') {
             e.preventDefault();
             if (!e.repeat) toggleLaser();
@@ -985,6 +1020,11 @@ export function Editor({
       const historyKey = cmd && ['z', 'y'].includes(e.key.toLowerCase());
       // The stack menu changes the board, not a field with a separate edit history.
       if (editing && !(historyKey && target?.classList.contains('stack-select'))) return;
+      if (favorite) {
+        e.preventDefault();
+        if (!e.repeat) applyPreset(favorite);
+        return;
+      }
       if (cmd && e.key.toLowerCase() === 'f' && !outlineMap) {
         e.preventDefault();
         startView('search');
@@ -1329,11 +1369,13 @@ export function Editor({
                 </button>
               </div>
             </div>
-            {(showColor || chosen.length > 0) && (
+            {(showColor || chosen.length > 0 || presets.length > 0) && (
               <div className="property-bar">
-                <div className="property-name" title={chosen.length > 0 ? selectionName : undefined}>
-                  {chosen.length > 0 ? selectionName : activeName}
-                </div>
+                {(showColor || chosen.length > 0) && (
+                  <div className="property-name" title={chosen.length > 0 ? selectionName : undefined}>
+                    {chosen.length > 0 ? selectionName : activeName}
+                  </div>
+                )}
                 {tool === 'select' && anyLocked && (
                   <span className="lock-state" role="status">
                     <Lock size={14} aria-hidden="true" /> Bloqueado
@@ -1408,6 +1450,38 @@ export function Editor({
                         </option>
                       ))}
                     </select>
+                  </label>
+                )}
+                <div className="tool-presets" role="group" aria-label="Favoritos de ferramentas">
+                  {presets.slice(0, 3).map((preset, index) => (
+                    <button type="button" key={preset.id} className="tool-preset" onClick={() => applyPreset(preset)}
+                      aria-label={`Aplicar favorito: ${preset.name}`} aria-keyshortcuts={String(index + 1)}
+                      aria-pressed={activePreset?.id === preset.id}
+                      title={`${preset.name} — ${preset.tool === 'marker' ? 'marca-texto' : 'caneta'}, ${preset.width} px (atalho ${index + 1})`}>
+                      <span className="preset-key" aria-hidden="true">{index + 1}</span>
+                      <PresetSample preset={preset} />
+                      <span className="preset-name">{preset.name}</span>
+                    </button>
+                  ))}
+                  <button className="tool-preset-manage" onClick={() => setPresetsOpen(true)} aria-label="Gerenciar estojo de ferramentas" title="Gerenciar favoritos">
+                    <BookmarkPlus size={17} /><span>Estojo</span>
+                  </button>
+                </div>
+                {tool === 'pen' && (
+                  <label className="size-select">
+                    <span>Pontas</span>
+                    <select aria-label="Pontas da caneta" value={brush.tip} onChange={(e) => setBrush({ ...brush, tip: e.target.value as Brush['tip'] })}>
+                      <option value="none">Sem seta</option><option value="arrow">Uma seta</option><option value="both">Duas setas</option>
+                    </select>
+                  </label>
+                )}
+                {tool === 'marker' && (
+                  <label className="marker-opacity">
+                    <span>Opacidade {Math.round(brush.markerOpacity * 100)}%</span>
+                    <input aria-label="Opacidade do marca-texto" type="range" min="5" max="100"
+                      value={Math.round(brush.markerOpacity * 100)}
+                      aria-valuetext={Math.round(brush.markerOpacity * 100) + '%'}
+                      onChange={(e) => setBrush({ ...brush, markerOpacity: +e.target.value / 100 })} />
                   </label>
                 )}
                 {showText && (
@@ -1589,9 +1663,12 @@ export function Editor({
           </div>
         ))}
         {present && !presentingScene && (
-          <button className="btn presentation-exit" onClick={() => endPresentation()}>
-            <X size={16} /> Sair da apresentação
-          </button>
+          <div className="presentation-actions">
+            <PresentationPreset preset={activePreset} />
+            <button className="btn presentation-exit" onClick={() => endPresentation()}>
+              <X size={16} /> Sair da apresentação
+            </button>
+          </div>
         )}
         {!presentingScene && <div className="view-dock">
           {present && <LaserButton active={laser} onToggle={toggleLaser} />}
@@ -1654,7 +1731,7 @@ export function Editor({
       </div>
       {presentation && presentingScene && (
         <ScenePresentation scenes={scenes} index={presentingIndex} following={presentation.following}
-          laser={laser} onLaser={toggleLaser} onCommand={stepPresentation} onJump={jumpPresentation}
+          favorite={activePreset} laser={laser} onLaser={toggleLaser} onCommand={stepPresentation} onJump={jumpPresentation}
           onZoom={factor => canvas.current?.zoom(factor)} onExit={() => endPresentation()} />
       )}
       <input
@@ -1670,6 +1747,7 @@ export function Editor({
           void canvas.current?.images(files);
         }}
       />
+      {presetsOpen && <PresetManager presets={presets} onChange={updatePresets} onClose={() => setPresetsOpen(false)} brush={brush} tool={tool === 'marker' ? 'marker' : 'pen'} />}
       {help && (
         <Modal title="Atalhos do quadro" onClose={() => setHelp(false)}>
           <div className="shortcut-list">
@@ -1689,6 +1767,7 @@ export function Editor({
               ['Bloquear ou desbloquear', 'Ctrl+Shift+L'],
               ['Mover a seleção', 'Setas / Shift+setas'],
               ['Salvar / exportar', 'Ctrl+S / Ctrl+Shift+S'],
+              ['Aplicar favorito do estojo', '1 / 2 / 3'],
               ['Concluir um texto', 'Ctrl+Enter'],
               ['Cancelar a edição em andamento', 'Esc'],
               ['Excluir seleção', 'Delete'],

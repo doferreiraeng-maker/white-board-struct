@@ -15,6 +15,12 @@ A roda do mouse aplica zoom sobre o cursor. A mão, a tecla Espaço com arraste 
 
 Cada traço, arraste, passagem da borracha ou edição de texto concluída ocupa um passo em **Desfazer**. **Esc** cancela a edição em andamento. Ao voltar ao conteúdo da última gravação, o indicador volta a **Salvo na pasta**. Você pode navegar e sair do quadro livremente. Para reabri-lo com o novo enquadramento, clique em **Salvar** depois de ajustar a vista.
 
+### Estojo de canetas e marca-textos
+
+Em **Estojo**, use **Novo** para guardar a configuração ativa. Você pode editar o nome, a cor e a espessura, mudar a opacidade do marca-texto ou escolher uma ou duas pontas de seta para a caneta. As setas acompanham a direção do traço. Reordene os favoritos para colocar os três mais usados no acesso rápido. O estojo fica salvo no perfil local e não precisa acompanhar o quadro para que os traços mantenham a aparência.
+
+Clique nos três atalhos numerados ou pressione **1**, **2** e **3** para trocar de ferramenta e estilo. Na apresentação, as mesmas teclas selecionam o favorito sem marcar o quadro nem atrapalhar as teclas do roteiro e do laser. Editar o estojo não altera os traços existentes.
+
 ### Organizar um roteiro com cenas
 
 Enquadre um trecho do quadro, abra **Cenas** junto aos controles de zoom e clique em **Capturar vista atual**. Dê um nome ao trecho, como **Enunciado**, **Resolução** ou **Revisão**. Clique no nome da cena para voltar à região salva, mesmo em uma janela de outra proporção.
@@ -83,6 +89,7 @@ Se o aplicativo fechar inesperadamente, abra a mesma biblioteca. Em **Rascunhos 
 | --- | --- |
 | Selecionar / mover a vista | V / H |
 | Caneta / marca-texto / borracha | P / M / E |
+| Aplicar os três primeiros favoritos do estojo | 1 / 2 / 3 |
 | Texto / fluxograma / mapa mental / imagem | T / F / G / I |
 | Encerrar edição de texto | Ctrl+Enter ou clique fora do texto |
 | Mover objeto selecionado | Setas, ou Shift+setas para passos maiores |
@@ -119,12 +126,12 @@ Também é possível usar **Abrir arquivo** com uma aula em andamento. O editor 
 
 ### Contrato do formato .wbs
 
-Quadros sem mapas mentais nem cenas são gravados no formato **v1**, usado pela versão 0.1.0 do aplicativo. Quadros com mapas mas sem cenas usam o formato **v2**. Quadros com cenas usam **v3**. O número em `board.json` identifica a estrutura dos dados e evolui independentemente da versão do aplicativo.
+Quadros sem mapas mentais, cenas ou estilos de tinta novos são gravados no formato **v1**, usado pela versão 0.1.0 do aplicativo. Quadros com mapas mas sem cenas usam o formato **v2**. Quadros com cenas usam **v3**. Quadros com opacidade personalizada ou pontas de seta na tinta usam **v4**. O número em `board.json` identifica a estrutura dos dados e evolui independentemente da versão do aplicativo.
 
-| Entrada do ZIP | Contrato da v1 |
+| Entrada do ZIP | Contrato |
 | --- | --- |
 | `card.json` | Primeiro registro, gravado sem compressão. Contém `title`, `count` e uma `preview` opcional em data URL. A biblioteca lê no máximo os primeiros 64 KiB. Um cartão ausente ou ilegível permite listar a aula pelo nome do arquivo. |
-| `board.json` | JSON UTF-8 com `format` igual a `WhiteboardStruct`, `version` igual a `1`, `board` e `camera`. O quadro contém `id`, `title`, `created`, `grid`, `items` em ordem de desenho e `assets`, que associa cada ID de mídia ao tipo MIME. |
+| `board.json` | JSON UTF-8 com `format` igual a `WhiteboardStruct`, `version` igual a `1`, `2`, `3` ou `4`, `board` e `camera`. O quadro contém `id`, `title`, `created`, `grid`, `items` em ordem de desenho e `assets`, que associa cada ID de mídia ao tipo MIME. |
 | `assets/<id>.<ext>` | Uma entrada por mídia usada. Dois objetos de imagem podem referenciar os mesmos bytes pelo campo `asset`. As extensões são `png`, `jpg`, `webp` e `gif`. |
 
 O leitor v1 aceita a ausência da grade (ligada), da câmera (centro em 0, 0 e zoom de 100%) e do catálogo de mídias (vazio). Uma referência de imagem exige a mídia correspondente. Arestas guardam os IDs das duas formas em `from` e `to`. IDs repetidos, relações sem destino ou valores inválidos impedem a abertura.
@@ -132,6 +139,8 @@ O leitor v1 aceita a ausência da grade (ligada), da câmera (centro em 0, 0 e z
 A v2 mantém o envelope do pacote e acrescenta o objeto `mind-map` em `board.items`. O mapa contém `id`, `x` e `y` (centro do tema no quadro), `rootId` e `topics`. Cada tópico contém `id`, `label` e `parentId`. A raiz usa `parentId: null`. Os demais tópicos têm um pai do mesmo mapa e a ordem dos irmãos segue o vetor `topics`. Um mapa aceita até 500 tópicos com rótulos de até 72 caracteres. Mapas exigem um leitor v2. Quadros v1 reabrem com seus objetos e conexões originais.
 
 A v3 acrescenta `board.scenes`. Cada cena tem um `id` único no roteiro, um `title` de até 180 caracteres e um retângulo `rect` no quadro, com `x`, `y`, `w` e `h`. A ordem do vetor é a ordem do roteiro. As regiões podem se sobrepor e não contêm cópias nem referências a objetos do quadro. Quadros v1 e v2 abrem com a lista vazia. A versão v3 evita que um leitor antigo descarte o roteiro ao salvar a aula.
+
+A v4 mantém mapas e cenas e permite aos traços de tinta os campos opcionais `opacity` (0,05 a 1) e `tip` (`none`, `arrow` ou `both`). Quando ausentes, a aparência preserva o padrão anterior: marca-texto a 35%, caneta a 100% e sem pontas. Arquivos v1, v2 e v3 continuam abrindo sem alteração. Uma edição com opacidade personalizada ou ponta de seta é gravada como v4 para impedir que uma versão anterior descarte o novo estilo ao salvar.
 
 Os objetos, exceto as setas, aceitam dois campos opcionais em todas as versões. `group` guarda o ID do grupo de um nível ao qual o objeto pertence. `locked: true` indica um objeto bloqueado. Um leitor que ignore esses campos abre a aula com todo o conteúdo. Por isso, eles não exigem uma nova versão do formato.
 

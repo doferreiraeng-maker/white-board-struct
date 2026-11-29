@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { Ref, PointerEvent as ReactPointerEvent } from 'react';
 import { Lock } from 'lucide-react';
-import { minMapFitZoom, bounds, edges, fit, removeItems, selectLasso, selectRectangle, uid, world, zoomAt } from './model';
+import { minMapFitZoom, bounds, defaultMarkerOpacity, edges, fit, removeItems, selectLasso, selectRectangle, uid, world, zoomAt } from './model';
 import { captureView, dragSceneFrame, framePresentationScene, frameScene, sceneRectBetween } from './board-scenes';
 import type { SceneFrameGrip } from './board-scenes';
-import type { Board, Bounds, Camera, Caption, Figure, Ink, Item, MindMap, Picture, Point, ShapeKind, Tool } from './model';
+import type { Board, Bounds, Camera, Caption, Figure, Ink, InkTip, Item, MindMap, Picture, Point, ShapeKind, Tool } from './model';
 import { moveItems, protectedIds, unlockedIds, withGroups } from './groups';
 import { checkImageCapacity } from './archive';
 import { boardGrid, boardPaper, imageAsset, Scene } from './scene';
@@ -22,7 +22,7 @@ export const shapeNames: Record<ShapeKind, string> = {
   decision: 'Decisão',
   terminal: 'Início / fim',
 };
-export type Brush = { color: string; width: number; size: number; shape: ShapeKind };
+export type Brush = { color: string; width: number; size: number; shape: ShapeKind; markerOpacity: number; tip: InkTip };
 export type CanvasActions = {
   finish(): void;
   cancel(): void;
@@ -704,6 +704,8 @@ export function BoardCanvas(p: Props) {
           width: p.brush.width * (marker ? 4 : 1),
           color: p.brush.color,
           marker,
+          ...(marker && p.brush.markerOpacity !== defaultMarkerOpacity ? { opacity: p.brush.markerOpacity } : {}),
+          ...(!marker && p.brush.tip !== 'none' ? { tip: p.brush.tip } : {}),
         };
       p.select(null);
       gesture.current = { type: 'ink', id: e.pointerId, item: ink };

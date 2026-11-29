@@ -21,6 +21,7 @@ from png_smoke import check_png_export
 from scenes_smoke import check_scene_previews, check_scenes
 from scene_frames_smoke import check_scene_frames
 from presentation_smoke import check_free_presentation, check_scene_presentation
+from presets_smoke import check_presets
 from laser_smoke import check_laser_fullscreen, check_laser_presentation
 from activation_smoke import check_activation_queue
 from conflicts_smoke import check_file_conflicts, check_folder_conflicts
@@ -125,6 +126,7 @@ def run(browser, url, output):
     download.value.save_as(package)
     with ZipFile(package) as z:
         manifest = json.loads(z.read("board.json"))
+        assert manifest["version"] == 1  # Basic pen and marker styles still open in older readers.
         assert manifest["board"]["title"] == "Aula de geometria"
         assert len([n for n in z.namelist() if n.startswith("assets/")]) == 2
         assert any(i.get("x", 0)>1900 for i in manifest["board"]["items"])
@@ -504,6 +506,7 @@ def main():
             check_scene_frames(browser, url, Path(tmp))
             check_scene_presentation(browser, url, Path(tmp))
             check_free_presentation(browser, url)
+            check_presets(browser, url, Path(tmp))
             check_laser_presentation(browser, url, Path(tmp))
             check_laser_fullscreen(browser, url)
             check_workspace_switching(browser, url)
