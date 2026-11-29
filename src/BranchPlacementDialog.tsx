@@ -22,7 +22,7 @@ export function BranchPlacementDialog({ board, map, topicId, action, onApply, on
     return { x: boardBox.x + boardBox.w + 64 - local.x, y: map.y + center.y };
   });
   const [x, setX] = useState(String(initial.x)), [y, setY] = useState(String(initial.y));
-  const targets = board.items.filter((i): i is MindMap => i.kind === 'mind-map' && i.id !== map.id);
+  const targets = board.items.filter((i): i is MindMap => i.kind === 'mind-map' && !i.locked && i.id !== map.id);
   const [targetId, setTargetId] = useState(targets[0]?.id ?? '');
   const target = targets.find(t => t.id === targetId);
   const [parentId, setParentId] = useState(target?.rootId ?? '');

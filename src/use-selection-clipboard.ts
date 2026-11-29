@@ -65,8 +65,10 @@ export function useSelectionClipboard(editor: ClipboardEditor) {
       now.notice('Seleção copiada. O quadro mudou durante o recorte e os originais foram mantidos.');
       return;
     }
-    now.change(removeItems(board, ids));
-    now.select([]);
+    const copiedIds = new Set(fragment.items.map(item => item.id));
+    const remaining = removeItems(board, copiedIds);
+    now.change(remaining);
+    now.select(remaining.items.filter(item => ids.has(item.id)).map(item => item.id));
   }
 
   function keyDown(event: KeyboardEvent) {

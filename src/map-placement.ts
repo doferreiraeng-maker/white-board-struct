@@ -31,6 +31,7 @@ export function detachBranch(board: Board, map: MindMap, id: string, newId: stri
 
 export function attachMap(board: Board, source: MindMap, targetId: string, parentId: string, before?: string): Board {
   const target = board.items.find(i => i.id === targetId);
+  if (source.locked || target?.locked) throw new Error('Desbloqueie o mapa antes de anexar.');
   if (source.id === targetId || target?.kind !== 'mind-map' || !target.topics.some(t => t.id === parentId))
     throw new Error('Escolha um tópico em outro mapa.');
   if (source.topics.length + target.topics.length > MAX_MIND_MAP_TOPICS) throw new Error('O destino excederia o limite de tópicos.');

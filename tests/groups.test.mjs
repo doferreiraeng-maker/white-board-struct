@@ -162,3 +162,14 @@ test('o leitor rejeita grupo ou bloqueio inválidos e setas com esses campos', (
     (items) => (items.find((i) => i.kind === 'edge').group = items[0].group),
   ]) assert.throws(() => unpack(destroy(edit)), /válido/);
 });
+
+test('a anexação de mapas respeita o bloqueio nas duas extremidades', async () => {
+  const { attachMap } = await import('../src/map-placement.ts');
+  const a = createMindMap({ x: 0, y: 0 }, 'Fundo');
+  const b = createMindMap({ x: 90, y: 90 }, 'Ideias');
+  const board = { ...blank(), items: [a, b] };
+  const locked = setLocked(board, [a.id], true);
+  assert.throws(() => attachMap(locked, b, a.id, a.rootId), /Desbloqueie/);
+  assert.throws(() => attachMap(locked, locked.items[0], b.id, b.rootId), /Desbloqueie/);
+  assert.equal(attachMap(setLocked(locked, [a.id], false), b, a.id, a.rootId).items.length, 1);
+});

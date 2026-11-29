@@ -161,3 +161,30 @@ def check_groups_and_locks(browser, url):
         drag(page, (x, y), (x - 50, y + 30))
         expect(image).not_to_have_attribute("transform", place)
         assert not errors, errors
+
+
+def check_locked_map(browser, url):
+    with browser.new_context(viewport={"width": 1280, "height": 850}) as ctx:
+        page = ctx.new_page()
+        page.goto(url)
+        button(page, "Abrir biblioteca").click()
+        button(page, "Novo quadro").click()
+        canvas = page.get_by_test_id("canvas")
+        button(page, "Mapa mental").click()
+        canvas.click(position={"x": 470, "y": 340})
+        field = page.get_by_role("textbox", name="Nome do tópico")
+        field.fill("Solo")
+        field.press("Enter")
+        button(page, "Adicionar ramo").click()
+        field.fill("Ensaios")
+        field.press("Enter")
+        root = page.get_by_role("treeitem", name="Solo", exact=True)
+        root.click()
+        page.keyboard.press("Control+Shift+l")
+        root.press("Space")
+        expect(root).to_have_attribute("aria-expanded", "true")
+        button(page, "Recolher Solo").click()
+        expect(root).to_have_attribute("aria-expanded", "true")
+        button(page, "Desbloquear").click()
+        button(page, "Recolher Solo").click()
+        expect(root).to_have_attribute("aria-expanded", "false")

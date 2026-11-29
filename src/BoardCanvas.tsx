@@ -535,7 +535,7 @@ export function BoardCanvas(p: Props) {
       return;
     }
     const toggle = node.closest('[data-toggle-topic]')?.getAttribute('data-toggle-topic');
-    if (p.tool === 'select' && toggle && item?.kind === 'mind-map') {
+    if (p.tool === 'select' && !e.shiftKey && toggle && item?.kind === 'mind-map') {
       p.onToggle(item, toggle);
       return;
     }
@@ -570,12 +570,12 @@ export function BoardCanvas(p: Props) {
         : undefined;
       if (!keep) p.select(id, topicId);
       if (id && topicId) focusTopic(id, topicId, false);
-      const ids = [...unlockedIds(b, keep ? p.selected : id ? withGroups(b, [id]) : [])]
-        .filter((n) => b.items.some((i) => i.id === n && i.kind !== 'edge'));
+      const movable = unlockedIds(b, keep ? p.selected : id ? withGroups(b, [id]) : []);
+      const ids = b.items.filter(i => i.kind !== 'edge' && movable.has(i.id)).map(i => i.id);
       // A locked object is selected but stays in place. Dragging over it moves the view instead.
       if (item?.locked) pan();
       // A topic drag moves its branch inside the map; the root moves the whole map.
-      else if (!keep && item?.kind === 'mind-map' && topicId && topicId !== item.rootId)
+      else if (!keep && !item?.group && item?.kind === 'mind-map' && topicId && topicId !== item.rootId)
         gesture.current = { type: 'branch', id: e.pointerId, mapId: item.id, topicId, start: pos };
       else if (item && item.kind !== 'edge' && ids.length)
         gesture.current = { type: 'move', id: e.pointerId, start: w, ids, dx: 0, dy: 0 };

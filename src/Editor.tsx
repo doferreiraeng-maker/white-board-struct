@@ -261,7 +261,8 @@ export function Editor({
     setCameraState(next);
     if (writer.hasWork || hasUnsavedContent(latest.current)) writer.schedule();
   }, [writer]);
-  const chosen = board.items.filter((i) => selection.includes(i.id));
+  const selectedIds = useMemo(() => new Set(selection), [selection]);
+  const chosen = useMemo(() => board.items.filter(i => selectedIds.has(i.id)), [board.items, selectedIds]);
   const item = chosen.length === 1 ? chosen[0] : undefined;
   const members = chosen.filter((i) => i.kind !== 'edge');
   const anyLocked = members.some((i) => i.locked);
@@ -327,9 +328,9 @@ export function Editor({
     setSelectedTopic(undefined);
   }
   function toggleItem(id: string) {
-    const b = current(), group = withGroups(b, [id]);
+    const b = current(), group = new Set(withGroups(b, [id]));
     setSelection(selection.includes(id)
-      ? selection.filter((n) => !group.includes(n))
+      ? selection.filter((n) => !group.has(n))
       : withGroups(b, [...selection, ...group]));
     setSelectedTopic(undefined);
   }
@@ -368,6 +369,10 @@ export function Editor({
     requestedTopicFocus.current = { mapId: map.id, topicId: focusId };
   }
   function toggleTopic(map: MindMap, id: string) {
+    if (map.locked) {
+      notice('Mapa bloqueado. Desbloqueie para alterar os ramos.');
+      return;
+    }
     if (!map.topics.some(t => t.parentId === id)) return;
     const shown = projected?.id === map.id ? projected : map;
     const collapsed = !shown.topics.find(t => t.id === id)?.collapsed;
@@ -432,7 +437,7 @@ export function Editor({
   const protectedItem = (id: string) => !unlockedIds(current(), [id]).size;
   // Locked objects stay on the board and remain selected so they can be unlocked.
   function deleteSelection() {
-    const b = current(), present = selection.filter((id) => b.items.some((i) => i.id === id));
+    const b = current(), present = b.items.filter(i => selectedIds.has(i.id)).map(i => i.id);
     if (!present.length) return;
     const removable = unlockedIds(b, present);
     if (removable.size) change(removeItems(b, removable));
@@ -1136,7 +1141,7 @@ export function Editor({
                         ['demote', 'Rebaixar']] as const).map(([action, label]) =>
                         <option key={action} value={action} disabled={!commandTarget(item, topic.id, action)}>{label}</option>)}
                       <option value="detach" disabled={topic.id === item.rootId}>Destacar ramo</option>
-                      <option value="attach" disabled={topic.id !== item.rootId || maps.length < 2}>Anexar a um tópico</option>
+                      <option value="attach" disabled={topic.id !== item.rootId || !maps.some(m => m.id !== item.id && !m.locked)}>Anexar a um tópico</option>
                       <option value="pin" disabled={topic.id === item.rootId}>Fixar posição</option>
                       <option value="unpin" disabled={!topic.pin}>Voltar ao layout automático</option>
                       <option value="focus">Focar neste ramo</option>
