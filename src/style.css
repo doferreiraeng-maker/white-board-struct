@@ -1129,6 +1129,15 @@ kbd {
   min-height: 32px;
   font-size: 13px;
 }
+.presentation-laser-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.editing-area[data-laser-active] .cursor-hand .drawing { cursor: crosshair; }
+.presentation-laser-button[aria-pressed="true"] { color: #942335; background: #fae4e7; }
 .scene-presentation {
   display: flex;
   flex: none;

@@ -52,6 +52,7 @@ import { BoardScenesPanel, SceneTitleDialog } from './BoardScenes';
 import type { ScenePrompt } from './BoardScenes';
 import { SceneFrameCoordinates, SceneFrameToolbar } from './SceneFrameControls';
 import { ScenePresentation } from './ScenePresentation';
+import { LaserButton, PresentationLaser } from './PresentationLaser';
 import { presentationCommand, presentationStart, presentationTarget } from './presentation';
 import type { PresentationCommand } from './presentation';
 import { addBoardScene, moveBoardScene, removeBoardScene, renameBoardScene, updateBoardSceneRect } from './board-scenes';
@@ -213,8 +214,10 @@ export function Editor({
     [selectedTopic, setSelectedTopic] = useState<string>(),
     [help, setHelp] = useState(false);
   const [presentation, setPresentation] = useState<PresentationView>();
+  const [laser, setLaser] = useState(false);
   const [selectedSceneId, setSelectedSceneId] = useState<string>();
   const presentedFrom = useRef<PresentationOrigin | null>(null);
+  const presentationSurface = useRef<HTMLDivElement>(null);
   const presentationButton = useRef<HTMLButtonElement>(null);
   const present = !!presentation;
   const scenes = board.scenes ?? [];
@@ -855,6 +858,7 @@ export function Editor({
     };
     presentedFrom.current = origin;
     const sceneId = presentationStart(current().scenes ?? [], preferred ?? selectedScene?.id);
+    setLaser(false);
     setPresentation({ sceneId, following: !!sceneId });
     if (!origin.requestedFullscreen) return;
     try {
@@ -871,6 +875,7 @@ export function Editor({
     if (!origin) return;
     presentedFrom.current = null;
     canvas.current?.cancel();
+    setLaser(false);
     setPresentation(undefined);
     onCamera(origin.camera);
     if (leaveFullscreen && origin.requestedFullscreen && document.fullscreenElement === document.documentElement)
@@ -892,6 +897,12 @@ export function Editor({
     document.addEventListener('fullscreenchange', full);
     return () => document.removeEventListener('fullscreenchange', full);
   }, [endPresentation]);
+  const disableLaser = useCallback(() => setLaser(false), []);
+  function toggleLaser() {
+    canvas.current?.cancel();
+    setLaser(active => !active);
+    canvas.current?.focus();
+  }
   function jumpPresentation(id: string) {
     if (!current().scenes?.some(scene => scene.id === id)) return;
     canvas.current?.cancel();
@@ -923,6 +934,11 @@ export function Editor({
           e.preventDefault();
           endPresentation();
         } else if (!editing && !cmd && !e.altKey) {
+          if (e.key.toLowerCase() === 'l') {
+            e.preventDefault();
+            if (!e.repeat) toggleLaser();
+            return;
+          }
           const command = presentationCommand(e.key);
           if (command) {
             e.preventDefault();
@@ -1213,7 +1229,8 @@ export function Editor({
           onFit={() => { if (sceneFrame.rect) canvas.current?.frameScene(sceneFrame.rect, sceneFrameMargin); }}
           onCoordinates={openSceneCoordinates} onCancel={() => endSceneFrame(true)} onConfirm={confirmSceneFrame} />
       )}
-      <div className="editing-area" data-outline={outlineMap ? true : undefined}>
+      <div className="editing-area" ref={presentationSurface} data-outline={outlineMap ? true : undefined}
+        data-laser-active={present && laser ? true : undefined}>
         {outlineMap && shownOutline && outlineTopicId && (
           <TopicOutline
             map={outlineMap} shown={shownOutline} topicId={outlineTopicId} tree={outlineTree}
@@ -1270,6 +1287,8 @@ export function Editor({
           sceneFrame={sceneFrame && { rect: sceneFrame.rect, pan: sceneFrame.pan, onRect: changeSceneFrame }}
           notice={notice}
         />
+        {present && laser && <PresentationLaser surface={presentationSurface} sceneId={presentation?.sceneId}
+          camera={camera} onDeactivate={disableLaser} />}
         {!present && !sceneFrame && (
           <>
             <div className="tool-rail" role="toolbar" aria-label="Ferramentas do quadro">
@@ -1575,6 +1594,7 @@ export function Editor({
           </button>
         )}
         {!presentingScene && <div className="view-dock">
+          {present && <LaserButton active={laser} onToggle={toggleLaser} />}
           {!present && !sceneFrame && (
             <>
               <IconButton
@@ -1634,7 +1654,7 @@ export function Editor({
       </div>
       {presentation && presentingScene && (
         <ScenePresentation scenes={scenes} index={presentingIndex} following={presentation.following}
-          onCommand={stepPresentation} onJump={jumpPresentation}
+          laser={laser} onLaser={toggleLaser} onCommand={stepPresentation} onJump={jumpPresentation}
           onZoom={factor => canvas.current?.zoom(factor)} onExit={() => endPresentation()} />
       )}
       <input
