@@ -1,3 +1,4 @@
+import { hierarchicalLayout } from './hierarchical-layout.ts';
 export type Point = { x: number; y: number };
 export type Camera = Point & { zoom: number };
 export type Bounds = Point & { w: number; h: number };
@@ -21,11 +22,14 @@ export type Figure = Bounds & {
 };
 export type Picture = Bounds & { id: string; kind: 'image'; asset: string; alt: string };
 export type Edge = { id: string; kind: 'edge'; from: string; to: string; color: string };
+export type BranchLayout = 'org' | 'list';
+export type MapLayoutMode = 'radial' | BranchLayout;
 type BranchSide = 'left' | 'right';
-export type MindMapTopic = { id: string; parentId: string | null; label: string; collapsed?: boolean; side?: BranchSide };
+export type MindMapTopic = { id: string; parentId: string | null; label: string; layoutMode?: BranchLayout; collapsed?: boolean; side?: BranchSide };
 export type MindMap = Point & {
   id: string;
   kind: 'mind-map';
+  layoutMode?: MapLayoutMode;
   rootId: string;
   topics: MindMapTopic[];
 };
@@ -84,6 +88,14 @@ export function withBranchSides(map: MindMap): MindMap {
     return { ...topic, side };
   });
   return changed ? { ...map, topics } : map;
+}
+export function effectiveLayout(map: MindMap, id: string): MapLayoutMode {
+  const mode = map.layoutMode ?? 'radial';
+  if (mode === 'radial') return mode;
+  const topics = new Map(map.topics.map(t => [t.id, t]));
+  for (let t = topics.get(id); t?.parentId; t = topics.get(t.parentId))
+    if (t.layoutMode) return t.layoutMode;
+  return mode;
 }
 export function revealTopic(map: MindMap, id: string): MindMap {
   const topics = new Map(map.topics.map(t => [t.id, t]));
@@ -147,15 +159,21 @@ function measureTopic(label: string) {
 }
 export type MindMapNode = Bounds & { topic: MindMapTopic; level: number; lines: string[] };
 type MapLayout = { nodes: MindMapNode[]; links: { id: string; path: string }[]; box: Bounds };
-const mapLayouts = new WeakMap<MindMapTopic[], { rootId: string; layout: MapLayout }>();
+const mapLayouts = new WeakMap<MindMapTopic[], { rootId: string; mode: MapLayoutMode; layout: MapLayout }>();
 
 export function layoutMindMap(map: MindMap): MapLayout {
   const cached = mapLayouts.get(map.topics);
-  if (cached?.rootId === map.rootId) return cached.layout;
+  const mode = map.layoutMode ?? 'radial';
+  if (cached?.rootId === map.rootId && cached.mode === mode) return cached.layout;
   const children = mindMapChildren(withBranchSides(map));
   for (const topic of map.topics) if (topic.collapsed) children.delete(topic.id);
   const root = map.topics.find(topic => topic.id === map.rootId)!;
   const sizes = new Map(map.topics.map(topic => [topic.id, measureTopic(topic.label)]));
+  if (mode !== 'radial') {
+    const layout = hierarchicalLayout(root, mode, children, sizes);
+    mapLayouts.set(map.topics, { rootId: map.rootId, mode, layout });
+    return layout;
+  }
   const heights = new Map<string, number>();
   function forestHeight(branches: MindMapTopic[]): number {
     return branches.reduce((sum, child) => sum + heights.get(child.id)!, 0) +
@@ -196,7 +214,7 @@ export function layoutMindMap(map: MindMap): MapLayout {
   const box = { x, y, w: Math.max(...nodes.map(n => n.x + n.w)) - x,
     h: Math.max(...nodes.map(n => n.y + n.h)) - y };
   const layout = { nodes, links, box };
-  mapLayouts.set(map.topics, { rootId: map.rootId, layout });
+  mapLayouts.set(map.topics, { rootId: map.rootId, mode, layout });
   return layout;
 }
 

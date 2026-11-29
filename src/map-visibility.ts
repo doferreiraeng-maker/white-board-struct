@@ -1,4 +1,4 @@
-import { mindMapChildren, withBranchSides } from './model.ts';
+import { effectiveLayout, mindMapChildren, withBranchSides } from './model.ts';
 import type { MindMap, MindMapTopic } from './model.ts';
 
 export function topicPath(map: MindMap, id: string) {
@@ -38,7 +38,7 @@ export function projectMap(map: MindMap, focus?: string, match?: string): MindMa
   const children = mindMapChildren(map);
   const keep = new Set([rootId]);
   for (const id of keep) for (const child of children.get(id) ?? []) keep.add(child.id);
-  return withBranchSides({ ...map, rootId, topics: map.topics.filter(t => keep.has(t.id)).map(t => ({
+  return withBranchSides({ ...map, rootId, layoutMode: effectiveLayout(map, rootId), topics: map.topics.filter(t => keep.has(t.id)).map(t => ({
     ...t, parentId: t.id === rootId ? null : t.parentId,
     collapsed: expand.has(t.id) ? undefined : t.collapsed,
   })) });

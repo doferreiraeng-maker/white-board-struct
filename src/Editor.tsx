@@ -35,6 +35,7 @@ import { DesktopOpen } from './DesktopOpen';
 import { commandTarget, descendants, moveBranch } from './map-branches';
 import type { BranchCommand, Placement } from './map-branches';
 import { findMapTopics, mapLevels, projectMap, setMapDepth, visibleAncestor } from './map-visibility';
+import { MapLayoutDialog } from './MapLayoutDialog';
 import { BoardCanvas } from './BoardCanvas';
 import type { Brush, CanvasActions } from './BoardCanvas';
 import {
@@ -189,6 +190,7 @@ export function Editor({
     mode === 'focus' ? targetTopic.topicId : undefined, mode === 'search' ? targetTopic.topicId : undefined),
     [mode, targetMap, targetTopic]);
   const results = useMemo(() => findMapTopics(maps, query), [maps, query]);
+  const [layoutOpen, setLayoutOpen] = useState(false);
   const [topicPrompt, setTopicPrompt] = useState<TopicPrompt | null>(null);
   const [exit, setExit] = useState<Destination | null>(null),
     [busy, setBusy] = useState<FileOperation>(null),
@@ -1038,6 +1040,7 @@ export function Editor({
                           <option key={t.id} value={'child:' + t.id}>{t.label}</option>)}
                       </optgroup>}
                     </select>
+                    <button type="button" onClick={() => setLayoutOpen(true)}>Disposição do mapa</button>
                     <button type="button" onClick={() => canvas.current?.fit(projected?.id === item.id ? projected : item)}>
                       Ajustar este mapa à tela
                     </button>
@@ -1158,6 +1161,15 @@ export function Editor({
             ))}
           </div>
         </Modal>
+      )}
+      {layoutOpen && item?.kind === 'mind-map' && topic && (
+        <MapLayoutDialog map={item} topicId={topic.id} onChange={next => {
+          const b = current();
+          change({ ...b, items: b.items.map(i => i.id === next.id ? next : i) });
+        }} onClose={() => {
+          setLayoutOpen(false);
+          requestAnimationFrame(() => canvas.current?.focusTopic(item.id, topic.id));
+        }} />
       )}
       {topicPrompt && (
         <TopicDialog prompt={topicPrompt} onClose={closeTopicPrompt} onConfirm={confirmTopic} />

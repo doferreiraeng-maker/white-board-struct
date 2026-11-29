@@ -19,10 +19,10 @@ function sameItem(a: Item, b: Item): boolean {
   if (a === b) return true;
   if (a.id !== b.id || a.kind !== b.kind) return false;
   if (a.kind === 'mind-map' && b.kind === 'mind-map') {
-    return a.x === b.x && a.y === b.y && a.rootId === b.rootId &&
+    return a.x === b.x && a.y === b.y && a.rootId === b.rootId && (a.layoutMode ?? 'radial') === (b.layoutMode ?? 'radial') &&
       (a.topics === b.topics || (a.topics.length === b.topics.length && a.topics.every((topic, n) => {
         const other = b.topics[n];
-        return topic.id === other.id && topic.parentId === other.parentId && topic.label === other.label && topic.side === other.side && !!topic.collapsed === !!other.collapsed;
+        return topic.id === other.id && topic.parentId === other.parentId && topic.label === other.label && topic.side === other.side && topic.layoutMode === other.layoutMode && !!topic.collapsed === !!other.collapsed;
       })));
   }
   const other: Record<string, unknown> = b;

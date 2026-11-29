@@ -407,3 +407,61 @@ def check_visibility(browser, url):
         button(page, "Fechar busca").click()
         expect(topic_on(page, "Granulometria")).to_be_visible()
         expect(topic_on(page, "Vigas")).to_be_visible()
+
+
+def check_layout_modes(browser, url):
+    with browser.new_context(viewport={"width": 1280, "height": 850}) as ctx:
+        page = ctx.new_page()
+        page.goto(url)
+        button(page, "Abrir biblioteca").click()
+        button(page, "Novo quadro").click()
+        button(page, "Mapa mental").click()
+        page.get_by_test_id("canvas").click(position={"x": 420, "y": 320})
+        name_topic(page, "Curso")
+        for parent, label in [("Curso", "A"), ("Curso", "B"), ("A", "Solo"), ("A", "Ensaios")]:
+            topic_on(page, parent).click()
+            button(page, "Adicionar ramo").click()
+            name_topic(page, label)
+
+        def positions():
+            return map_on(page).locator("[data-topic]").evaluate_all(
+                "(nodes) => Object.fromEntries(nodes.map(n => [n.dataset.topic, n.getAttribute('transform')]))"
+            )
+
+        def edit(group, mode):
+            button(page, "Disposição do mapa").click()
+            field = page.get_by_role("group", name=group, exact=True)
+            field.get_by_role("button", name=mode, exact=True).click()
+            expect(field.get_by_role("button", name=mode, exact=True)).to_have_attribute("aria-pressed", "true")
+            button(page, "Fechar").click()
+
+        def save_card():
+            button(page, "Salvar").click()
+            expect(page.get_by_text("Salvo na pasta", exact=True)).to_be_visible()
+            button(page, "Voltar para Meus quadros").click()
+            card = page.locator(".board-card")
+            preview = card.locator("img").get_attribute("src")
+            card.click()
+            button(page, "Selecionar").click()
+            return preview
+
+        radial = positions()
+        radial_card = save_card()
+        topic_on(page, "A").click()
+        edit("Mapa inteiro", "Organograma")
+        org = positions()
+        assert radial.keys() == org.keys() and radial != org
+        edit("Mapa inteiro", "Lista vertical")
+        assert positions() != org
+        page.keyboard.press("Control+z")
+        assert positions() == org
+        expect(topic_on(page, "A")).to_be_focused()
+        edit("Ramo «A»", "Lista vertical")
+        mixed = positions()
+        assert mixed != org and mixed.keys() == org.keys()
+        assert save_card() != radial_card
+        assert positions() == mixed
+        topic_on(page, "A").click()
+        button(page, "Disposição do mapa").click()
+        for group, mode in [("Mapa inteiro", "Organograma"), ("Ramo «A»", "Lista vertical")]:
+            expect(page.get_by_role("group", name=group).get_by_role("button", name=mode)).to_have_attribute("aria-pressed", "true")
