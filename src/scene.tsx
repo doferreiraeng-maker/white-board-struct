@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Asset, Board, Bounds, Figure, Item, MindMap, Point } from './model';
 import { bounds, edges, labelLines, layoutMindMap, mindMapChildren, paintedInkBounds, pathData, topicFontSize, topicLineHeight } from './model';
 import { imageTypes, MAX_IMAGE, validImage } from './archive';
+import { scenePreviewFrame } from './png-size';
 import type { PngFrame } from './png-size';
 
 export const boardPaper = '#fefefd';
@@ -346,31 +347,41 @@ function paintedBounds(item: Item, lines: ReturnType<typeof edges>, measure: Can
 }
 
 type RasterScope = { selection: ReadonlySet<string> } | { clip: Bounds };
-export function rasterScene(board: Board, scope?: RasterScope) {
-  const selection = scope && 'selection' in scope ? scope.selection : undefined;
-  const clip = scope && 'clip' in scope ? scope.clip : undefined;
-  const items = selection ? board.items.filter(i => selection.has(i.id) ||
-    (i.kind === 'edge' && selection.has(i.from) && selection.has(i.to))) : board.items;
-  const visible: Item[] = clip ? [] : items;
+type RasterBoard = Pick<Board, 'items' | 'assets' | 'grid'>;
+function rasterizer(board: RasterBoard, reuseBounds = false) {
   const lines = edges(board);
   const measure = document.createElement('canvas').getContext('2d');
   if (!measure) throw new Error('Não foi possível preparar a imagem.');
-  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-  for (const item of items) {
-    const b = paintedBounds(item, lines, measure);
-    if (!b) continue;
-    if (clip) {
-      if (b.x <= clip.x + clip.w && clip.x <= b.x + b.w &&
-          b.y <= clip.y + clip.h && clip.y <= b.y + b.h) visible.push(item);
-      continue;
+  const boxes = reuseBounds ? new Map<Item, Bounds>() : undefined;
+  return (scope?: RasterScope) => {
+    const selection = scope && 'selection' in scope ? scope.selection : undefined;
+    const clip = scope && 'clip' in scope ? scope.clip : undefined;
+    const items = selection ? board.items.filter(i => selection.has(i.id) ||
+      (i.kind === 'edge' && selection.has(i.from) && selection.has(i.to))) : board.items;
+    const visible: Item[] = clip ? [] : items;
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const item of items) {
+      const cached = boxes?.get(item);
+      const b = cached ?? paintedBounds(item, lines, measure);
+      if (!b) continue;
+      if (!cached) boxes?.set(item, b);
+      if (clip) {
+        if (b.x <= clip.x + clip.w && clip.x <= b.x + b.w &&
+            b.y <= clip.y + clip.h && clip.y <= b.y + b.h) visible.push(item);
+        continue;
+      }
+      left = Math.min(left, b.x);
+      top = Math.min(top, b.y);
+      right = Math.max(right, b.x + b.w);
+      bottom = Math.max(bottom, b.y + b.h);
     }
-    left = Math.min(left, b.x);
-    top = Math.min(top, b.y);
-    right = Math.max(right, b.x + b.w);
-    bottom = Math.max(bottom, b.y + b.h);
-  }
-  const box = clip ?? (Number.isFinite(left) ? { x: left, y: top, w: right - left, h: bottom - top } : undefined);
-  return { items: visible, lines, box, clip, assets: board.assets, grid: board.grid };
+    const box = clip ?? (Number.isFinite(left) ? { x: left, y: top, w: right - left, h: bottom - top } : undefined);
+    return { items: visible, lines, box, clip, assets: board.assets, grid: board.grid };
+  };
+}
+
+export function rasterScene(board: RasterBoard, scope?: RasterScope) {
+  return rasterizer(board)(scope);
 }
 
 type RasterScene = ReturnType<typeof rasterScene>;
@@ -497,6 +508,25 @@ export async function renderPng(scene: RasterScene, frame: PngFrame, background:
   } finally {
     canvas.width = canvas.height = 0;
   }
+}
+
+export function createSceneThumbnailRenderer(board: RasterBoard) {
+  // Share measurements across nearby cards and decode only one preview at a time.
+  let rasterize: ReturnType<typeof rasterizer> | undefined;
+  let tail: Promise<unknown> = Promise.resolve();
+  return (rect: Bounds, signal: AbortSignal) => {
+    const task = tail.then(async () => {
+      if (signal.aborted) return;
+      if (!rasterize) {
+        await prepareRasterFonts();
+        if (signal.aborted) return;
+        rasterize = rasterizer(board, true);
+      }
+      return renderPng(rasterize({ clip: rect }), scenePreviewFrame(rect), 'board');
+    });
+    tail = task.catch(() => undefined);
+    return task;
+  };
 }
 
 export async function thumbnail(board: Board): Promise<string | undefined> {
