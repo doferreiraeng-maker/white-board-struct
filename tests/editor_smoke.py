@@ -12,7 +12,7 @@ import urllib.request
 from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
-from clipboard_smoke import check_selection_clipboard
+from clipboard_smoke import check_multiselect_clipboard, check_selection_clipboard
 from selection_smoke import check_area_selection
 from groups_smoke import check_groups_and_locks, check_locked_map
 from outline_smoke import check_outline
@@ -479,6 +479,7 @@ def main():
             browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None, args=["--no-sandbox", "--disable-dev-shm-usage"])
             run(browser, url, Path(tmp))
             check_selection_clipboard(browser, url)
+            check_multiselect_clipboard(browser, url, Path(tmp))
             check_area_selection(browser, url)
             check_groups_and_locks(browser, url)
             check_locked_map(browser, url)
