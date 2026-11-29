@@ -32,6 +32,8 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { DesktopOpen } from './DesktopOpen';
+import { commandTarget, descendants, moveBranch } from './map-branches';
+import type { BranchCommand, Placement } from './map-branches';
 import { BoardCanvas } from './BoardCanvas';
 import type { Brush, CanvasActions } from './BoardCanvas';
 import {
@@ -240,6 +242,7 @@ export function Editor({
   const topic = item?.kind === 'mind-map'
     ? item.topics.find((topic) => topic.id === selectedTopic) ?? item.topics.find((topic) => topic.id === item.rootId)
     : undefined;
+  const blockedTargets = useMemo(() => item?.kind === 'mind-map' && topic ? descendants(item, topic.id) : new Set<string>(), [item, topic]);
   const pending = canvasPending || editedTitle(title, board.title) !== board.title;
   const dirty = useMemo(() => hasUnsavedContent(timeline), [timeline]) || pending;
   const hasPendingInput = useCallback(() => {
@@ -283,6 +286,13 @@ export function Editor({
   function selectItem(id: string | null, topicId?: string) {
     select(id);
     setSelectedTopic(topicId);
+  }
+  function relocate(map: MindMap, id: string, destination: string, placement: Placement) {
+    const next = moveBranch(map, id, destination, placement);
+    if (next === map) return;
+    const b = current();
+    change({ ...b, items: b.items.map(item => item.id === map.id ? next : item) });
+    requestedTopicFocus.current = { mapId: map.id, topicId: id };
   }
   function promptTopic(map: MindMap, topicId: string, command: TopicCommand) {
     const reference = map.topics.find((topic) => topic.id === topicId);
@@ -556,6 +566,13 @@ export function Editor({
       if (cmd && ['z', 'y'].includes(e.key.toLowerCase())) {
         e.preventDefault();
         history(e.shiftKey || e.key.toLowerCase() === 'y');
+        return;
+      }
+      if (e.altKey && !cmd && !e.shiftKey && focusedTopic && item?.kind === 'mind-map' && isMindMapDirection(e.key)) {
+        e.preventDefault();
+        const command = ({ ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'promote', ArrowRight: 'demote' } as const)[e.key];
+        const target = commandTarget(item, focusedTopic.id, command);
+        if (target) relocate(item, focusedTopic.id, target.id, target.placement);
         return;
       }
       if (cmd || e.altKey) return;
@@ -913,6 +930,29 @@ export function Editor({
                       <PenLine size={16} />
                       Renomear tópico
                     </button>
+                    <select aria-label="Operações do ramo" value="" onChange={event => {
+                      const action = event.target.value;
+                      if (action === 'copy' || action === 'paste' || action === 'duplicate') {
+                        canvas.current?.branchAction(action);
+                      } else if (action.startsWith('child:')) {
+                        relocate(item, topic.id, action.slice(6), 'child');
+                      } else {
+                        const target = commandTarget(item, topic.id, action as BranchCommand);
+                        if (target) relocate(item, topic.id, target.id, target.placement);
+                      }
+                    }}>
+                      <option value="" disabled>Operações do ramo</option>
+                      {([['up', 'Mover acima'], ['down', 'Mover abaixo'], ['promote', 'Promover'],
+                        ['demote', 'Rebaixar']] as const).map(([action, label]) =>
+                        <option key={action} value={action} disabled={!commandTarget(item, topic.id, action)}>{label}</option>)}
+                      <option value="copy">Copiar ramo</option>
+                      <option value="duplicate" disabled={topic.id === item.rootId}>Duplicar ramo</option>
+                      <option value="paste">Colar ramo como filho</option>
+                      {topic.id !== item.rootId && <optgroup label="Mover como filho de">
+                        {item.topics.filter(t => !blockedTargets.has(t.id)).map(t =>
+                          <option key={t.id} value={'child:' + t.id}>{t.label}</option>)}
+                      </optgroup>}
+                    </select>
                     <button type="button" onClick={() => canvas.current?.fit(item)}>
                       Ajustar este mapa à tela
                     </button>

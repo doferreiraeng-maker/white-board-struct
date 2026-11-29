@@ -294,3 +294,52 @@ def check_mind_map_touch(browser, url):
                     return b.x >= 0 && b.y >= 0 && b.x + b.width <= rect.width && b.y + b.height <= rect.height;
                 });
             }""")
+
+
+def check_branch_moves(browser, url):
+    with browser.new_context(viewport={"width": 1200, "height": 850}, has_touch=True,
+                             permissions=["clipboard-read", "clipboard-write"]) as ctx:
+        page = ctx.new_page()
+        page.goto(url)
+        button(page, "Abrir biblioteca").click()
+        button(page, "Novo quadro").click()
+        button(page, "Mapa mental").click()
+        page.get_by_test_id("canvas").click(position={"x": 500, "y": 360})
+        name_topic(page, "Curso")
+        for parent, label in [("Curso", "A"), ("Curso", "B"), ("A", "Ensaios"), ("Ensaios", "Solo")]:
+            topic_on(page, parent).click()
+            button(page, "Adicionar ramo").click()
+            name_topic(page, label)
+        button(page, "Ajustar este mapa à tela").click()
+
+        def point(label):
+            box = topic_on(page, label).bounding_box()
+            return dict(x=box["x"] + box["width"]/2, y=box["y"] + box["height"]/2)
+
+        source, dest = point("Ensaios"), point("B")
+        page.mouse.move(**source)
+        page.mouse.down()
+        page.mouse.move(**dest, steps=12)
+        expect(page.locator(".branch-drop")).to_contain_text("Filho de B")
+        page.mouse.up()
+        assert point("Ensaios")["x"] < point("B")["x"]
+        page.keyboard.press("Control+z")
+        assert point("Ensaios")["x"] > point("A")["x"]
+        cdp = ctx.new_cdp_session(page)
+        for kind, pts in [("touchStart", [point("Ensaios")]), ("touchMove", [point("B")]), ("touchEnd", [])]:
+            cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": pts})
+        assert point("Ensaios")["x"] < point("B")["x"]
+        button(page, "Ajustar este mapa à tela").click()
+        topic_on(page, "Ensaios").click()
+        topic_on(page, "Ensaios").press("Alt+ArrowLeft")
+        expect(topic_on(page, "Ensaios")).to_have_attribute("aria-level", "2")
+        topic_on(page, "Ensaios").press("Control+c")
+        page.wait_for_function("async () => (await navigator.clipboard.readText()).startsWith('WhiteboardStruct/branch-v1:')")
+        button(page, "Salvar").click()
+        expect(page.get_by_text("Salvo na pasta", exact=True)).to_be_visible()
+        button(page, "Voltar para Meus quadros").click()
+        button(page, "Novo quadro").click()
+        page.get_by_test_id("canvas").press("Control+v")
+        expect(topic_on(page, "Ensaios")).to_have_attribute("aria-level", "1")
+        expect(topic_on(page, "Solo")).to_have_attribute("aria-level", "2")
+        expect(topic_on(page, "Curso")).to_have_count(0)
