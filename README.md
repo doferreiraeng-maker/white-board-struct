@@ -29,6 +29,8 @@ Com o foco num tópico abaixo da raiz, **Ctrl+C** copia o ramo e **Ctrl+D** dupl
 
 Em **Disposição do mapa**, escolha **Mapa radial**, **Organograma** ou **Lista vertical**. Para mostrar, por exemplo, uma sequência de tarefas dentro de um organograma, selecione o tópico responsável e escolha **Lista vertical** na seção do ramo. **Herdar disposição** devolve o ramo à organização do pai. Cada mudança pode ser desfeita e fica salva no arquivo da aula.
 
+Em **Operações do ramo**, **Destacar ramo** cria outro mapa no quadro com o tópico e seus descendentes. Selecione a raiz desse mapa e use **Anexar a um tópico** para escolher o novo pai e a ordem entre seus filhos. Para manter um ramo ao lado de uma figura sem perder a ligação com o pai, use **Fixar posição** e clique na prévia ou informe as coordenadas em relação à raiz. **Voltar ao layout automático** libera essa posição. Confira a prévia antes de aplicar ou pressione Esc para cancelar.
+
 Para revelar o conteúdo durante a aula, clique no controle ao lado de um ramo ou pressione **Espaço** com o tópico em foco. O número no ramo recolhido indica quantos descendentes ele esconde. **Espaço + arraste** continua movendo a vista. Em **Operações do ramo**, escolha **Nível 2** para mostrar a raiz e os assuntos principais, ou **Focar neste ramo** para isolar um assunto.
 
 Use **Ctrl+F** no quadro para localizar um tópico por nome. Cada resultado mostra o caminho desde a raiz. **Esc** fecha a busca ou o foco e restaura o enquadramento e a seleção. O arquivo conserva todos os tópicos e a expansão que você escolheu para a aula.

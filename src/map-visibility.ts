@@ -1,3 +1,4 @@
+import { topicCenter, translatePin } from './map-branches.ts';
 import { effectiveLayout, mindMapChildren, withBranchSides } from './model.ts';
 import type { MindMap, MindMapTopic } from './model.ts';
 
@@ -38,8 +39,9 @@ export function projectMap(map: MindMap, focus?: string, match?: string): MindMa
   const children = mindMapChildren(map);
   const keep = new Set([rootId]);
   for (const id of keep) for (const child of children.get(id) ?? []) keep.add(child.id);
+  const origin = focus ? topicCenter(map, focus) : { x: 0, y: 0 };
   return withBranchSides({ ...map, rootId, layoutMode: effectiveLayout(map, rootId), topics: map.topics.filter(t => keep.has(t.id)).map(t => ({
-    ...t, parentId: t.id === rootId ? null : t.parentId,
+    ...translatePin(t, -origin.x, -origin.y), ...(t.id === rootId && { pin: undefined }), parentId: t.id === rootId ? null : t.parentId,
     collapsed: expand.has(t.id) ? undefined : t.collapsed,
   })) });
 }

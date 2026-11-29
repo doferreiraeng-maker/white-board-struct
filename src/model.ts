@@ -1,3 +1,4 @@
+import { applyPins } from './pinned-layout.ts';
 import { hierarchicalLayout } from './hierarchical-layout.ts';
 export type Point = { x: number; y: number };
 export type Camera = Point & { zoom: number };
@@ -25,7 +26,7 @@ export type Edge = { id: string; kind: 'edge'; from: string; to: string; color: 
 export type BranchLayout = 'org' | 'list';
 export type MapLayoutMode = 'radial' | BranchLayout;
 type BranchSide = 'left' | 'right';
-export type MindMapTopic = { id: string; parentId: string | null; label: string; layoutMode?: BranchLayout; collapsed?: boolean; side?: BranchSide };
+export type MindMapTopic = { id: string; parentId: string | null; label: string; pin?: Point; layoutMode?: BranchLayout; collapsed?: boolean; side?: BranchSide };
 export type MindMap = Point & {
   id: string;
   kind: 'mind-map';
@@ -158,7 +159,7 @@ function measureTopic(label: string) {
     h: Math.max(44, 20 + topicLineHeight * lines.length) };
 }
 export type MindMapNode = Bounds & { topic: MindMapTopic; level: number; lines: string[] };
-type MapLayout = { nodes: MindMapNode[]; links: { id: string; path: string }[]; box: Bounds };
+export type MapLayout = { nodes: MindMapNode[]; links: { id: string; path: string; offset?: Point }[]; box: Bounds };
 const mapLayouts = new WeakMap<MindMapTopic[], { rootId: string; mode: MapLayoutMode; layout: MapLayout }>();
 
 export function layoutMindMap(map: MindMap): MapLayout {
@@ -170,7 +171,7 @@ export function layoutMindMap(map: MindMap): MapLayout {
   const root = map.topics.find(topic => topic.id === map.rootId)!;
   const sizes = new Map(map.topics.map(topic => [topic.id, measureTopic(topic.label)]));
   if (mode !== 'radial') {
-    const layout = hierarchicalLayout(root, mode, children, sizes);
+    const layout = applyPins(hierarchicalLayout(root, mode, children, sizes));
     mapLayouts.set(map.topics, { rootId: map.rootId, mode, layout });
     return layout;
   }
@@ -213,7 +214,7 @@ export function layoutMindMap(map: MindMap): MapLayout {
   const x = Math.min(...nodes.map(n => n.x)), y = Math.min(...nodes.map(n => n.y));
   const box = { x, y, w: Math.max(...nodes.map(n => n.x + n.w)) - x,
     h: Math.max(...nodes.map(n => n.y + n.h)) - y };
-  const layout = { nodes, links, box };
+  const layout = applyPins({ nodes, links, box });
   mapLayouts.set(map.topics, { rootId: map.rootId, mode, layout });
   return layout;
 }

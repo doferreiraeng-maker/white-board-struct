@@ -1294,3 +1294,11 @@ dialog .conflict-error { margin-top: 10px; color: #9d2724; }
   border-color: #394ad0;
   box-shadow: inset 0 0 0 1px #394ad0;
 }
+
+.branch-placement, .branch-placement label { display: grid; gap: 6px; }
+.branch-placement { gap: 12px; }
+.branch-placement p { margin: 0; }
+.branch-placement select, .branch-placement input { min-width: 0; max-width: 100%; padding: 6px; }
+.placement-coordinates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.placement-preview { width: 100%; height: min(26vh, 210px); border: 1px solid #c8ceda; border-radius: 8px; }
+.placement-preview.positional { cursor: crosshair; }

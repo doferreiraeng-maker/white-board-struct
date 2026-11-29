@@ -35,6 +35,7 @@ const positive = (v: unknown, max: number) => number(v) && v > 0 && v <= max;
 function isTopic(v: unknown): v is MindMapTopic {
   return object(v) && id(v.id) && (v.parentId === null || id(v.parentId)) &&
     (v.layoutMode === undefined || v.layoutMode === 'org' || v.layoutMode === 'list') &&
+    (v.pin === undefined || (v.parentId !== null && point(v.pin))) &&
     (v.collapsed === undefined || typeof v.collapsed === 'boolean') &&
     (v.side === undefined || v.side === 'right' || v.side === 'left') &&
     string(v.label, MAX_MIND_MAP_LABEL) && !!v.label.trim();

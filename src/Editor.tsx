@@ -35,6 +35,9 @@ import { DesktopOpen } from './DesktopOpen';
 import { commandTarget, descendants, moveBranch } from './map-branches';
 import type { BranchCommand, Placement } from './map-branches';
 import { findMapTopics, mapLevels, projectMap, setMapDepth, visibleAncestor } from './map-visibility';
+import { BranchPlacementDialog } from './BranchPlacementDialog';
+import { placementNames } from './map-placement';
+import type { PlacementAction } from './map-placement';
 import { MapLayoutDialog } from './MapLayoutDialog';
 import { BoardCanvas } from './BoardCanvas';
 import type { Brush, CanvasActions } from './BoardCanvas';
@@ -47,7 +50,7 @@ import { createHistory, hasUnsavedContent, markSaved, record, step } from './his
 import type { BoardHistory } from './history';
 import { DraftWriter } from './recovery';
 import type { DraftStatus } from './recovery';
-import { filename, pack } from './archive';
+import { checkBoardCapacity, filename, pack } from './archive';
 import { FileProblem, writeCopy } from './file-conflicts';
 import { FileConflictDialog } from './FileConflictDialog';
 import type { FileConflict } from './FileConflictDialog';
@@ -190,6 +193,7 @@ export function Editor({
     mode === 'focus' ? targetTopic.topicId : undefined, mode === 'search' ? targetTopic.topicId : undefined),
     [mode, targetMap, targetTopic]);
   const results = useMemo(() => findMapTopics(maps, query), [maps, query]);
+  const [placement, setPlacement] = useState<PlacementAction>();
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [topicPrompt, setTopicPrompt] = useState<TopicPrompt | null>(null);
   const [exit, setExit] = useState<Destination | null>(null),
@@ -280,7 +284,11 @@ export function Editor({
     const topicHadFocus = document.activeElement?.hasAttribute('data-topic');
     update(next);
     setTitle(next.present.title);
-    const map = next.present.items.find((item) => item.id === selected);
+    let map = next.present.items.find((item) => item.id === selected);
+    if (selectedTopic && !(map?.kind === 'mind-map' && map.topics.some(t => t.id === selectedTopic))) {
+      const owners = next.present.items.filter(i => i.kind === 'mind-map' && i.topics.some(t => t.id === selectedTopic));
+      if (owners.length === 1) map = owners[0];
+    }
     if (map?.kind === 'mind-map') {
       const requested = visibleAncestor(map, selectedTopic ?? map.rootId);
       if (topicHadFocus) requestedTopicFocus.current = { mapId: map.id, topicId: requested };
@@ -1011,7 +1019,8 @@ export function Editor({
                     </button>
                     <select aria-label="Operações do ramo" value="" onChange={event => {
                       const action = event.target.value;
-                      if (action === 'focus' || action === 'search') startView(action);
+                      if (Object.hasOwn(placementNames, action)) setPlacement(action as PlacementAction);
+                      else if (action === 'focus' || action === 'search') startView(action);
                       else if (action.startsWith('depth:')) applyExpansion(item, setMapDepth(item, Number(action.slice(6))), topic.id);
                       else if (action === 'copy' || action === 'paste' || action === 'duplicate') {
                         canvas.current?.branchAction(action);
@@ -1026,6 +1035,10 @@ export function Editor({
                       {([['up', 'Mover acima'], ['down', 'Mover abaixo'], ['promote', 'Promover'],
                         ['demote', 'Rebaixar']] as const).map(([action, label]) =>
                         <option key={action} value={action} disabled={!commandTarget(item, topic.id, action)}>{label}</option>)}
+                      <option value="detach" disabled={topic.id === item.rootId}>Destacar ramo</option>
+                      <option value="attach" disabled={topic.id !== item.rootId || maps.length < 2}>Anexar a um tópico</option>
+                      <option value="pin" disabled={topic.id === item.rootId}>Fixar posição</option>
+                      <option value="unpin" disabled={!topic.pin}>Voltar ao layout automático</option>
                       <option value="focus">Focar neste ramo</option>
                       <option value="search">Localizar tópico</option>
                       <optgroup label="Exibir até o nível">
@@ -1161,6 +1174,22 @@ export function Editor({
             ))}
           </div>
         </Modal>
+      )}
+      {placement && item?.kind === 'mind-map' && topic && (
+        <BranchPlacementDialog board={board} map={item} topicId={topic.id} action={placement}
+          onClose={() => {
+            setPlacement(undefined);
+            requestAnimationFrame(() => canvas.current?.focusTopic(item.id, topic.id));
+          }}
+          onApply={(next, mapId) => {
+            try { checkBoardCapacity(next); } catch (error) { notice(errorMessage(error)); return; }
+            if (mode) endView();
+            change(next);
+            setPlacement(undefined);
+            setTool('select');
+            selectItem(mapId, topic.id);
+            requestedTopicFocus.current = { mapId, topicId: topic.id };
+          }} />
       )}
       {layoutOpen && item?.kind === 'mind-map' && topic && (
         <MapLayoutDialog map={item} topicId={topic.id} onChange={next => {
