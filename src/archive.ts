@@ -253,7 +253,7 @@ function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2 | 3
   const grid = b.grid === undefined ? defaultGrid : b.grid;
   const media = b.assets === undefined ? {} : b.assets;
   const camera = manifest.camera === undefined ? { ...initialCamera } : manifest.camera;
-  const scenes = version === 4 ? (b.scenes ?? []) : version === 3 ? b.scenes : [];
+  const scenes = version === 3 || (version === 4 && b.scenes !== undefined) ? b.scenes : [];
   if (
     !id(b.id) ||
     !string(b.title, 180) ||

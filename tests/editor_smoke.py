@@ -12,13 +12,17 @@ import urllib.request
 from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
-from clipboard_smoke import check_selection_clipboard
+from clipboard_smoke import check_multiselect_clipboard, check_selection_clipboard
+from selection_smoke import check_area_selection
 from groups_smoke import check_groups_and_locks, check_locked_map
+from stacking_smoke import check_stacking
 from outline_smoke import check_outline
 from png_smoke import check_png_export
 from scenes_smoke import check_scene_previews, check_scenes
 from scene_frames_smoke import check_scene_frames
 from presentation_smoke import check_free_presentation, check_scene_presentation
+from presets_smoke import check_presets
+from laser_smoke import check_laser_fullscreen, check_laser_presentation
 from activation_smoke import check_activation_queue
 from conflicts_smoke import check_file_conflicts, check_folder_conflicts
 from mind_map_smoke import check_branch_placement, check_layout_modes, check_visibility, check_branch_moves, check_mind_map, check_mind_map_keyboard, check_mind_map_touch
@@ -122,6 +126,7 @@ def run(browser, url, output):
     download.value.save_as(package)
     with ZipFile(package) as z:
         manifest = json.loads(z.read("board.json"))
+        assert manifest["version"] == 1  # Basic pen and marker styles still open in older readers.
         assert manifest["board"]["title"] == "Aula de geometria"
         assert len([n for n in z.namelist() if n.startswith("assets/")]) == 2
         assert any(i.get("x", 0)>1900 for i in manifest["board"]["items"])
@@ -478,7 +483,10 @@ def main():
             browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None, args=["--no-sandbox", "--disable-dev-shm-usage"])
             run(browser, url, Path(tmp))
             check_selection_clipboard(browser, url)
+            check_multiselect_clipboard(browser, url, Path(tmp))
+            check_area_selection(browser, url)
             check_groups_and_locks(browser, url)
+            check_stacking(browser, url)
             check_locked_map(browser, url)
             check_history(browser, url)
             check_recovery(browser, url, PNG)
@@ -498,6 +506,9 @@ def main():
             check_scene_frames(browser, url, Path(tmp))
             check_scene_presentation(browser, url, Path(tmp))
             check_free_presentation(browser, url)
+            check_presets(browser, url, Path(tmp))
+            check_laser_presentation(browser, url, Path(tmp))
+            check_laser_fullscreen(browser, url)
             check_workspace_switching(browser, url)
             check_activation_queue(browser, url, ROOT / "tests" / "fixtures" / "whiteboardstruct-0.1.0.wbs")
             check_file_conflicts(browser, url)

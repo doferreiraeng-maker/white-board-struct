@@ -4,6 +4,7 @@ import { bounds, edges, inkOpacity, inkTipData, labelLines, layoutMindMap, mindM
 import { imageTypes, MAX_IMAGE, validImage } from './archive';
 import { scenePreviewFrame } from './png-size';
 import type { PngFrame } from './png-size';
+import { paintOrder } from './stacking';
 
 export const boardPaper = '#fefefd';
 export const boardGrid = { size: 24, center: 1.5, radius: 1, color: '#d5d7de' };
@@ -161,11 +162,10 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive }: {
   }
   let child;
   if (i.kind === 'ink') {
-    const d = pathData(i), tip = inkTipData(i);
+    const d = pathData(i) + ' ' + inkTipData(i);
     child = (
       <>
         <path d={d} fill="none" stroke="transparent" strokeWidth={Math.max(12, i.width)} />
-        {tip && <path d={tip} fill="none" stroke="transparent" strokeWidth={Math.max(12, i.width)} />}
         <path
           d={d}
           fill="none"
@@ -175,10 +175,6 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive }: {
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        {tip && (
-          <path d={tip} fill="none" stroke={i.color} strokeWidth={i.width}
-            opacity={inkOpacity(i)} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
-        )}
       </>
     );
   } else if (i.kind === 'image') {
@@ -241,22 +237,16 @@ export function Scene({ board, focusedTopic, interactive }: {
     lines = edges(board);
   return (
     <>
-      {board.items
-        .filter((i) => i.kind === 'edge')
-        .map((i) => (
-          <Glyph key={i.id} i={i} line={lines.get(i.id)} />
-        ))}
-      {board.items
-        .filter((i) => i.kind !== 'edge')
-        .map((i) => (
-          <Glyph
-            key={i.id}
-            i={i}
-            url={i.kind === 'image' ? urls[i.asset] : undefined}
-            activeTopic={focusedTopic?.mapId === i.id ? focusedTopic.topicId : undefined}
-            interactive={interactive}
-          />
-        ))}
+      {paintOrder(board.items).map((i) => (
+        <Glyph
+          key={i.id}
+          i={i}
+          line={i.kind === 'edge' ? lines.get(i.id) : undefined}
+          url={i.kind === 'image' ? urls[i.asset] : undefined}
+          activeTopic={focusedTopic?.mapId === i.id ? focusedTopic.topicId : undefined}
+          interactive={interactive}
+        />
+      ))}
     </>
   );
 }
@@ -394,35 +384,31 @@ type RasterScene = ReturnType<typeof rasterScene>;
 async function paintScene(ctx: CanvasRenderingContext2D, scene: RasterScene) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  // The live scene paints connectors beneath the objects.
-  for (const i of scene.items) {
-    if (i.kind !== 'edge') continue;
-    const line = scene.lines.get(i.id);
-    if (!line) continue;
-    const [a, b] = line;
-    const tip = arrow(a, b);
-    ctx.strokeStyle = i.color;
-    ctx.lineWidth = edgeStroke;
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.moveTo(tip.left.x, tip.left.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.lineTo(tip.right.x, tip.right.y);
-    ctx.stroke();
-  }
   const images = new Map<string, HTMLImageElement>();
-  for (const i of scene.items) {
-    if (i.kind === 'edge') continue;
+  for (const i of paintOrder(scene.items)) {
+    if (i.kind === 'edge') {
+      const line = scene.lines.get(i.id);
+      if (!line) continue;
+      const [a, b] = line;
+      const tip = arrow(a, b);
+      ctx.strokeStyle = i.color;
+      ctx.lineWidth = edgeStroke;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.moveTo(tip.left.x, tip.left.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.lineTo(tip.right.x, tip.right.y);
+      ctx.stroke();
+      continue;
+    }
     ctx.save();
     ctx.translate(i.x, i.y);
     if (i.kind === 'ink') {
       ctx.strokeStyle = i.color;
       ctx.lineWidth = i.width;
       ctx.globalAlpha = inkOpacity(i);
-      ctx.stroke(new Path2D(pathData(i)));
-      const tip = inkTipData(i);
-      if (tip) ctx.stroke(new Path2D(tip));
+      ctx.stroke(new Path2D(pathData(i) + ' ' + inkTipData(i)));
     } else if (i.kind === 'text') {
       ctx.fillStyle = i.color;
       ctx.font = `500 ${i.size}px Barlow, sans-serif`;

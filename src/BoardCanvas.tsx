@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { Ref, PointerEvent as ReactPointerEvent } from 'react';
 import { Lock } from 'lucide-react';
-import { minMapFitZoom, bounds, edges, fit, removeItems, uid, world, zoomAt } from './model';
+import { minMapFitZoom, bounds, defaultMarkerOpacity, edges, fit, removeItems, selectLasso, selectRectangle, uid, world, zoomAt } from './model';
 import { captureView, dragSceneFrame, framePresentationScene, frameScene, sceneRectBetween } from './board-scenes';
 import type { SceneFrameGrip } from './board-scenes';
-import type { Board, Bounds, Camera, Caption, Figure, Ink, Item, MindMap, Picture, Point, ShapeKind, Tool } from './model';
+import type { Board, Bounds, Camera, Caption, Figure, Ink, InkTip, Item, MindMap, Picture, Point, ShapeKind, Tool } from './model';
 import { moveItems, protectedIds, unlockedIds, withGroups } from './groups';
 import { checkImageCapacity } from './archive';
 import { boardGrid, boardPaper, imageAsset, Scene } from './scene';
@@ -22,10 +22,11 @@ export const shapeNames: Record<ShapeKind, string> = {
   decision: 'Decisão',
   terminal: 'Início / fim',
 };
-export type Brush = { color: string; width: number; size: number; shape: ShapeKind; markerOpacity: number; tip: 'none' | 'arrow' | 'both' };
+export type Brush = { color: string; width: number; size: number; shape: ShapeKind; markerOpacity: number; tip: InkTip };
 export type CanvasActions = {
   finish(): void;
   cancel(): void;
+  hasTemporaryLasso(): boolean;
   hasPending(): boolean;
   snapshot(): Board;
   branchAction(action: 'copy' | 'paste' | 'duplicate'): void;
@@ -52,6 +53,7 @@ type Props = {
   onCamera: (v: Camera, source?: 'presentation-fit') => void;
   tool: Tool;
   setTool: (v: Tool) => void;
+  lasso: boolean;
   brush: Brush;
   selected: string[];
   topicId?: string;
@@ -83,10 +85,19 @@ type Gesture =
     }
   | { type: 'branch'; id: number; mapId: string; topicId: string; start: Point }
   | { type: 'scene-frame'; id: number; start: Point; edit?: { grip: SceneFrameGrip; rect: Bounds } }
-  | { type: 'erase'; id: number; ids: Set<string>; warned: boolean };
+  | { type: 'erase'; id: number; ids: Set<string>; warned: boolean }
+  | {
+      type: 'selectRect' | 'lasso';
+      id: number;
+      start: Point;
+      points: Point[];
+      shift: boolean;
+      temporary?: boolean;
+    };
 type FrameGesture = Extract<Gesture, { type: 'scene-frame' }>;
 type Edit = { item: Caption | Figure; value: string; fresh: boolean };
 function gestureChanged(g: Gesture | null): boolean {
+  if (g?.type === 'selectRect' || g?.type === 'lasso') return false;
   if (g?.type === 'erase') return g.ids.size > 0;
   if (g?.type === 'move') return g.dx !== 0 || g.dy !== 0;
   if (g?.type === 'resize') return g.item !== g.original;
@@ -124,6 +135,7 @@ export function BoardCanvas(p: Props) {
   const [view, setView] = useState({ w: 1000, h: 600 });
   const gesture = useRef<Gesture | null>(null),
     touches = useRef(new Map<number, Point>());
+  const [selectionPreview, setSelectionPreview] = useState<Gesture | null>(null);
   const spaceTap = useRef<{ mapId: string; id: string } | null>(null);
   const space = useRef(false),
     [moving, setMoving] = useState(false);
@@ -280,6 +292,7 @@ export function BoardCanvas(p: Props) {
   }
   function resetGesture() {
     gesture.current = null;
+    setSelectionPreview(null);
     setDrop(null);
     setDraft(null);
     setFrameDraft(undefined);
@@ -293,6 +306,7 @@ export function BoardCanvas(p: Props) {
   }
   function withGesture(b: Board, g: Gesture | null): Board {
     if (!g || !gestureChanged(g)) return b;
+    if (g.type === 'selectRect' || g.type === 'lasso') return b;
     if (g.type === 'ink') return { ...b, items: [...b.items, g.item] };
     if (g.type === 'erase') return removeItems(b, g.ids);
     if (g.type === 'move') return moveItems(b, g.ids, g.dx, g.dy);
@@ -303,6 +317,21 @@ export function BoardCanvas(p: Props) {
   }
   function finishGesture() {
     if (!gesture.current) return;
+    const selection = gesture.current;
+    if (selection.type === 'selectRect' || selection.type === 'lasso') {
+      const b = p.current(), end = selection.points.at(-1)!;
+      const ids = selection.type === 'lasso'
+        ? selectLasso(b.items, selection.points, edges(b))
+        : selection.points.length < 2 ? [] : selectRectangle(b.items, {
+          x: Math.min(selection.start.x, end.x),
+          y: Math.min(selection.start.y, end.y),
+          w: Math.abs(end.x - selection.start.x),
+          h: Math.abs(end.y - selection.start.y),
+        }, edges(b));
+      p.selectMany(selection.shift ? [...new Set([...p.selected, ...ids])] : ids);
+      resetGesture();
+      return;
+    }
     const b = p.current(), next = withGesture(b, gesture.current);
     resetGesture();
     if (next !== b) p.change(next);
@@ -374,6 +403,7 @@ export function BoardCanvas(p: Props) {
   useImperativeHandle(p.api, () => ({
     finish,
     cancel,
+    hasTemporaryLasso: () => gesture.current?.type === 'lasso' && !!gesture.current.temporary,
     hasPending: () => gestureChanged(gesture.current) || textChanged(editRef.current),
     snapshot: () => withText(withGesture(p.current(), gesture.current), editRef.current),
     fit: (map) => setCamera(map ? fit([map], view, minMapFitZoom) : fit(p.current().items, view)),
@@ -558,7 +588,8 @@ export function BoardCanvas(p: Props) {
   }
   function pointerDown(e: ReactPointerEvent<SVGSVGElement>) {
     spaceTap.current = null;
-    if (e.button !== 0 && e.button !== 1) return;
+    const stylusLasso = e.pointerType === 'pen' && (e.button === 2 || (e.buttons & 2) !== 0);
+    if (e.button !== 0 && e.button !== 1 && !stylusLasso) return;
     e.preventDefault();
     finishEdit();
     area.current?.focus({ preventScroll: true });
@@ -575,6 +606,7 @@ export function BoardCanvas(p: Props) {
       const [a, b] = [...touches.current.values()];
       setDraft(null);
       setFrameDraft(undefined);
+      setSelectionPreview(null);
       setDrop(null);
       setMoving(true);
       gesture.current = {
@@ -586,7 +618,7 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (gesture.current) return;
-    if (p.present || space.current || e.button === 1 || (p.sceneFrame ? p.sceneFrame.pan : p.tool === 'hand')) {
+    if (p.present || space.current || e.button === 1 || (p.sceneFrame ? p.sceneFrame.pan : p.tool === 'hand' && !stylusLasso)) {
       gesture.current = { type: 'pan', id: e.pointerId, at: pos, cam: camera.current };
       setMoving(true);
       return;
@@ -596,6 +628,14 @@ export function BoardCanvas(p: Props) {
       const rect = p.sceneFrame.rect;
       gesture.current = { type: 'scene-frame', id: e.pointerId, start: w,
         edit: grip && rect ? { grip, rect } : undefined };
+      return;
+    }
+    if (stylusLasso && !p.present) {
+      const nextGesture: Gesture = {
+        type: 'lasso', id: e.pointerId, start: w, points: [w], shift: e.shiftKey, temporary: true,
+      };
+      gesture.current = nextGesture;
+      setSelectionPreview(nextGesture);
       return;
     }
     const toggle = node.closest('[data-toggle-topic]')?.getAttribute('data-toggle-topic');
@@ -622,9 +662,17 @@ export function BoardCanvas(p: Props) {
         setMoving(true);
       };
       // Shift adds or removes an object (with its group) and keeps the rest of the selection.
+      if (!id) {
+        const type = p.lasso ? 'lasso' : 'selectRect';
+        const nextGesture: Gesture = {
+          type, id: e.pointerId, start: w, points: [w], shift: e.shiftKey,
+        };
+        gesture.current = nextGesture;
+        setSelectionPreview(nextGesture);
+        return;
+      }
       if (e.shiftKey) {
-        if (id) p.toggle(id);
-        else pan();
+        p.toggle(id);
         return;
       }
       // Dragging one object of a multiple selection moves the whole selection.
@@ -656,8 +704,8 @@ export function BoardCanvas(p: Props) {
           width: p.brush.width * (marker ? 4 : 1),
           color: p.brush.color,
           marker,
-          opacity: marker ? p.brush.markerOpacity : 1,
-          tip: marker ? 'none' : p.brush.tip,
+          ...(marker && p.brush.markerOpacity !== defaultMarkerOpacity ? { opacity: p.brush.markerOpacity } : {}),
+          ...(!marker && p.brush.tip !== 'none' ? { tip: p.brush.tip } : {}),
         };
       p.select(null);
       gesture.current = { type: 'ink', id: e.pointerId, item: ink };
@@ -734,6 +782,17 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (g.id !== e.pointerId) return;
+    if (g.type === 'selectRect' || g.type === 'lasso') {
+      const point = toWorld(pos);
+      if (Math.hypot(point.x - g.points.at(-1)!.x, point.y - g.points.at(-1)!.y) > 2 / camera.current.zoom)
+        g.points.push(point);
+      if (g.type === 'lasso' && g.temporary && (e.buttons & 2) === 0) {
+        finishGesture();
+        return;
+      }
+      setSelectionPreview({ ...g, points: [...g.points] });
+      return;
+    }
     if (g.type === 'branch') {
       setDrop(dropAt(g.mapId, g.topicId, pos.x, pos.y) ?? null);
       return;
@@ -775,6 +834,7 @@ export function BoardCanvas(p: Props) {
       setDraft(gestureChanged(g) ? moveItems(b, g.ids, dx, dy) : null);
       return;
     }
+    if (g.type !== 'resize') return;
     const i = g.original;
     if (dx === 0 && dy === 0) g.item = i;
     else {
@@ -811,7 +871,7 @@ export function BoardCanvas(p: Props) {
     chosen = shown.items.filter((i) => chosenIds.has(i.id)),
     selected = chosen.length === 1 ? chosen[0] : undefined;
   const box =
-    !p.present && !p.sceneFrame && chosen.length && (p.tool === 'select' || source)
+    !p.present && !p.sceneFrame && chosen.length
       ? union(chosen.map((i) => bounds(i, lines)))
       : undefined;
   const locks = protectedIds(shown.items);
@@ -957,7 +1017,7 @@ export function BoardCanvas(p: Props) {
                 strokeDasharray={`${5 / z} ${4 / z}`}
                 pointerEvents="none"
               />
-              {!source && !selected?.locked && (selected?.kind === 'image' || selected?.kind === 'shape') && (
+              {p.tool === 'select' && !source && !selected?.locked && (selected?.kind === 'image' || selected?.kind === 'shape') && (
                 <rect
                   data-resize="true"
                   aria-label="Redimensionar"
@@ -973,6 +1033,30 @@ export function BoardCanvas(p: Props) {
                 />
               )}
             </g>
+          )}
+          {selectionPreview && (selectionPreview.type === 'lasso' || selectionPreview.type === 'selectRect') && (
+            selectionPreview.type === 'lasso' ? (
+              <polyline
+                points={selectionPreview.points.map((point) => `${point.x},${point.y}`).join(' ')}
+                fill="#5766df18"
+                stroke="#5766df"
+                strokeWidth={1.5 / z}
+                strokeDasharray={`${5 / z} ${4 / z}`}
+                pointerEvents="none"
+              />
+            ) : (
+              <rect
+                x={Math.min(selectionPreview.start.x, selectionPreview.points.at(-1)!.x)}
+                y={Math.min(selectionPreview.start.y, selectionPreview.points.at(-1)!.y)}
+                width={Math.abs(selectionPreview.points.at(-1)!.x - selectionPreview.start.x)}
+                height={Math.abs(selectionPreview.points.at(-1)!.y - selectionPreview.start.y)}
+                fill="#5766df18"
+                stroke="#5766df"
+                strokeWidth={1.5 / z}
+                strokeDasharray={`${5 / z} ${4 / z}`}
+                pointerEvents="none"
+              />
+            )
           )}
           {sceneOutline && <SceneFrameOutline rect={sceneOutline} zoom={z} />}
         </g>

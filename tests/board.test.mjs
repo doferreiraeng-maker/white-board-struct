@@ -10,7 +10,7 @@ import {
   pack,
   unpack,
 } from '../src/archive.ts';
-import { blank, edges, fit, initialCamera, inkTipData, lesson, removeItems, world, zoomAt } from '../src/model.ts';
+import { blank, edges, fit, initialCamera, inkTipData, lesson, removeItems, selectLasso, selectRectangle, world, zoomAt } from '../src/model.ts';
 import { importPackage, listCards } from '../src/storage.ts';
 
 const png = Uint8Array.from(
@@ -45,7 +45,7 @@ test('uma aula produzida pela v0.1.0 mantém identidade, vínculos e mídia ao p
   assert.deepEqual(Object.keys(entries).sort(), ['assets/esquema.png', 'board.json', 'card.json']);
   assert.deepEqual(entries['assets/esquema.png'], original['assets/esquema.png']);
   assert.deepEqual(JSON.parse(strFromU8(entries['board.json'])), {
-    ...manifest, version: 1, board: { ...manifest.board, title },
+    ...manifest, board: { ...manifest.board, title },
   });
   const reopened = await importPackage(new File([bytes], 'transferido.wbs'));
   assert.deepEqual(reopened.board, board);
@@ -223,6 +223,22 @@ test('zoom preserva o ponto sob o cursor em coordenadas negativas e enquadrament
   assert.deepEqual(fit([], view), initialCamera);
 });
 
+test('seleção retangular usa coordenadas do quadro e o laço respeita o contorno, incluindo traços e setas', () => {
+  const board = blank();
+  const a = { id: 'a', kind: 'shape', shape: 'process', label: 'A', color: '#123456', x: -30, y: -20, w: 20, h: 20 };
+  const b = { ...a, id: 'b', x: 40, y: 40 };
+  const stroke = { id: 'ink', kind: 'ink', x: -8, y: 2, color: '#000', width: 2, marker: false, points: [{ x: 0, y: 0 }, { x: 12, y: 0 }] };
+  const edge = { id: 'edge', kind: 'edge', from: 'a', to: 'b', color: '#000' };
+  board.items = [a, b, stroke, edge];
+  const lines = edges(board);
+  assert.deepEqual(selectRectangle(board.items, { x: -35, y: -25, w: 25, h: 30 }, lines), ['a', 'edge']);
+  const polygon = [{ x: -35, y: -25 }, { x: 5, y: -25 }, { x: 5, y: 10 }, { x: -35, y: 10 }];
+  assert.deepEqual(selectLasso(board.items, polygon, lines), ['a', 'ink', 'edge']);
+  const triangle = [{ x: -30, y: -20 }, { x: 10, y: -20 }, { x: -30, y: 20 }];
+  const cornerBoxOnly = { ...b, x: 5, y: 5 };
+  assert.ok(!selectLasso([cornerBoxOnly], triangle).includes('b'), 'não seleciona só por estar na caixa delimitadora do laço');
+});
+
 test('nomes portáteis removem separadores e diferenciam quadros com o mesmo título', () => {
   assert.equal(filename('  Aula / 5: estudo?', 'abcd1234-9'), 'Aula 5 estudo - abcd1234.wbs');
   assert.notEqual(filename('Aula', 'abcd1234'), filename('Aula', 'efgh5678'));
@@ -242,4 +258,12 @@ test('a última referência libera a imagem e o limite é verificado antes da in
   assert.deepEqual(empty.assets, {});
   assert.throws(() => checkImageCapacity(one, 96 * 1024 * 1024), /96 MiB/);
   assert.doesNotThrow(() => checkImageCapacity(empty, 96 * 1024 * 1024));
+});
+
+test('retângulo só seleciona a seta quando toca o segmento', () => {
+  const edge = { kind: 'edge', id: 'diagonal', from: 'a', to: 'b', color: '#394ad0' };
+  const lines = new Map([[edge.id, [{ x: 0, y: 0 }, { x: 100, y: 100 }]]]);
+  assert.deepEqual(selectRectangle([edge], { x: 1, y: 85, w: 10, h: 10 }, lines), []);
+  assert.deepEqual(selectRectangle([edge], { x: 47, y: 46, w: 10, h: 10 }, lines), ['diagonal']);
+  assert.deepEqual(selectRectangle([edge], { x: 0, y: 0, w: 1, h: 1 }, lines), ['diagonal']);
 });

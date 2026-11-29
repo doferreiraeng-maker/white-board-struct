@@ -37,6 +37,7 @@ import {
   ListTree,
   ListOrdered,
   BookmarkPlus,
+  LassoSelect,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { DesktopOpen } from './DesktopOpen';
@@ -52,6 +53,7 @@ import { BoardScenesPanel, SceneTitleDialog } from './BoardScenes';
 import type { ScenePrompt } from './BoardScenes';
 import { SceneFrameCoordinates, SceneFrameToolbar } from './SceneFrameControls';
 import { ScenePresentation } from './ScenePresentation';
+import { LaserButton, PresentationLaser } from './PresentationLaser';
 import { presentationCommand, presentationStart, presentationTarget } from './presentation';
 import type { PresentationCommand } from './presentation';
 import { addBoardScene, moveBoardScene, removeBoardScene, renameBoardScene, updateBoardSceneRect } from './board-scenes';
@@ -61,11 +63,13 @@ import { insertOutline } from './map-outline';
 import type { OutlineRow } from './map-outline';
 import type { Brush, CanvasActions } from './BoardCanvas';
 import {
-  appendMindMapTopic, colors, createMindMap, findDirectionalMindMapTopic, insertMindMapSibling,
+  appendMindMapTopic, colors, createMindMap, defaultMarkerOpacity, findDirectionalMindMapTopic, insertMindMapSibling,
   isMindMapDirection, MAX_MIND_MAP_LABEL, MAX_MIND_MAP_TOPICS, removeItems, renameMindMapTopic, uid,
 } from './model';
 import type { Board, BoardScene, Bounds, Camera, MindMap, Point, ShapeKind, Tool } from './model';
 import { groupItems, groupOf, moveItems, setLocked, ungroupItems, unlockedIds, withGroups } from './groups';
+import { reorderStack, stackingLabels } from './stacking';
+import type { StackAction } from './stacking';
 import { createHistory, hasUnsavedContent, markSaved, record, step } from './history';
 import type { BoardHistory } from './history';
 import { DraftWriter } from './recovery';
@@ -82,7 +86,7 @@ import { IconButton, Mark, Modal, OpenFileButton, errorMessage } from './ui';
 import { PresetManager } from './PresetManager';
 import { readPresets, savePresets } from './presets';
 import type { Preset } from './presets';
-import { PresetSample } from './PresetSample';
+import { PresentationPreset, PresetSample } from './PresetSample';
 
 type Destination = 'library' | 'close' | OpenBoard;
 type FileOperation = 'read' | 'write' | 'leave' | null;
@@ -209,15 +213,24 @@ export function Editor({
   const [entry, setEntry] = useState(initial.entry),
     file = useRef(initial.entry);
   const [tool, setTool] = useState<Tool>('pen'),
-    [brush, setBrush] = useState<Brush>({ color: colors[1][1], width: 4, size: 30, shape: 'process', markerOpacity: 0.35, tip: 'none' });
+    [lasso, setLasso] = useState(false),
+    [brush, setBrush] = useState<Brush>({
+      color: colors[1][1], width: 4, size: 30, shape: 'process', markerOpacity: defaultMarkerOpacity, tip: 'none',
+    });
   const [presets, setPresets] = useState<Preset[]>(readPresets),
-    [presetsOpen, setPresetsOpen] = useState(false);
+    [presetsOpen, setPresetsOpen] = useState(false),
+    [lastPresetId, setLastPresetId] = useState<string>();
+  const activePreset = presets.find(p => p.id === lastPresetId && p.tool === tool &&
+    p.color === brush.color && p.width === brush.width &&
+    (p.tool === 'pen' ? p.tip === brush.tip : p.opacity === brush.markerOpacity));
   const [selection, setSelection] = useState<string[]>([]),
     [selectedTopic, setSelectedTopic] = useState<string>(),
     [help, setHelp] = useState(false);
   const [presentation, setPresentation] = useState<PresentationView>();
+  const [laser, setLaser] = useState(false);
   const [selectedSceneId, setSelectedSceneId] = useState<string>();
   const presentedFrom = useRef<PresentationOrigin | null>(null);
+  const presentationSurface = useRef<HTMLDivElement>(null);
   const presentationButton = useRef<HTMLButtonElement>(null);
   const present = !!presentation;
   const scenes = board.scenes ?? [];
@@ -428,6 +441,7 @@ export function Editor({
   }
   function activate(next: Tool | 'image') {
     canvas.current?.finish();
+    if (next !== 'select') setLasso(false);
     if (next === 'image') {
       imageInput.current?.click();
       return;
@@ -439,12 +453,16 @@ export function Editor({
     }
   }
   function applyPreset(preset: Preset) {
-    canvas.current?.finish();
-    setBrush((current) => ({ ...current, color: preset.color, width: preset.width, markerOpacity: preset.opacity, tip: preset.tip }));
+    if (!present) {
+      canvas.current?.finish();
+      selectItem(null);
+    }
+    setBrush(current => ({
+      ...current, color: preset.color, width: preset.width,
+      ...(preset.tool === 'pen' ? { tip: preset.tip } : { markerOpacity: preset.opacity }),
+    }));
     setTool(preset.tool);
-    setSelection([]);
-    setOutlineId(undefined);
-    setSelectedTopic(undefined);
+    setLastPresetId(preset.id);
   }
   function updatePresets(next: Preset[]) {
     setPresets(savePresets(next));
@@ -652,6 +670,17 @@ export function Editor({
     }
     change(next);
   }
+  function moveInStack(action: StackAction) {
+    const result = reorderStack(current(), selection, action);
+    if ('board' in result) {
+      change(result.board);
+      return;
+    }
+    if (result.reason === 'locked') notice('Desbloqueie os objetos selecionados para alterar a sobreposição.');
+    else if (result.reason === 'no-objects') notice('As setas ficam atrás dos objetos. Selecione um objeto para reordenar.');
+    else notice(action === 'forward' || action === 'front'
+      ? 'A seleção já está na frente.' : 'A seleção já está no fundo.');
+  }
   function toggleLock() {
     const b = current(), next = setLocked(b, selection, !anyLocked);
     if (next === b) return;
@@ -857,6 +886,7 @@ export function Editor({
     };
     presentedFrom.current = origin;
     const sceneId = presentationStart(current().scenes ?? [], preferred ?? selectedScene?.id);
+    setLaser(false);
     setPresentation({ sceneId, following: !!sceneId });
     if (!origin.requestedFullscreen) return;
     try {
@@ -873,6 +903,7 @@ export function Editor({
     if (!origin) return;
     presentedFrom.current = null;
     canvas.current?.cancel();
+    setLaser(false);
     setPresentation(undefined);
     onCamera(origin.camera);
     if (leaveFullscreen && origin.requestedFullscreen && document.fullscreenElement === document.documentElement)
@@ -894,6 +925,12 @@ export function Editor({
     document.addEventListener('fullscreenchange', full);
     return () => document.removeEventListener('fullscreenchange', full);
   }, [endPresentation]);
+  const disableLaser = useCallback(() => setLaser(false), []);
+  function toggleLaser() {
+    canvas.current?.cancel();
+    setLaser(active => !active);
+    canvas.current?.focus();
+  }
   function jumpPresentation(id: string) {
     if (!current().scenes?.some(scene => scene.id === id)) return;
     canvas.current?.cancel();
@@ -916,15 +953,27 @@ export function Editor({
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || help || exit || conflict || topicPrompt || outlinePaste || exportDoc || scenePrompt || sceneCoordinates || (e.target instanceof Element && e.target.closest('dialog'))) return;
+      if (e.defaultPrevented || help || presetsOpen || exit || conflict || topicPrompt || outlinePaste || exportDoc || scenePrompt || sceneCoordinates || (e.target instanceof Element && e.target.closest('dialog'))) return;
       const target = e.target instanceof Element ? e.target : null,
         editing = !!target?.closest('input,textarea,select,[contenteditable=true]'),
         cmd = e.ctrlKey || e.metaKey;
+      const favorite = !editing && !cmd && !e.altKey && !e.shiftKey && /^[1-3]$/.test(e.key)
+        ? presets[Number(e.key) - 1] : undefined;
       if (present) {
         if (e.key === 'Escape') {
           e.preventDefault();
           endPresentation();
         } else if (!editing && !cmd && !e.altKey) {
+          if (favorite) {
+            e.preventDefault();
+            if (!e.repeat) applyPreset(favorite);
+            return;
+          }
+          if (e.key.toLowerCase() === 'l') {
+            e.preventDefault();
+            if (!e.repeat) toggleLaser();
+            return;
+          }
           const command = presentationCommand(e.key);
           if (command) {
             e.preventDefault();
@@ -968,10 +1017,12 @@ export function Editor({
         endView();
         return;
       }
-      if (editing) return;
-      if (!cmd && !e.altKey && !e.shiftKey && e.key >= '1' && e.key <= '3' && presets[Number(e.key) - 1]) {
+      const historyKey = cmd && ['z', 'y'].includes(e.key.toLowerCase());
+      // The stack menu changes the board, not a field with a separate edit history.
+      if (editing && !(historyKey && target?.classList.contains('stack-select'))) return;
+      if (favorite) {
         e.preventDefault();
-        applyPreset(presets[Number(e.key) - 1]);
+        if (!e.repeat) applyPreset(favorite);
         return;
       }
       if (cmd && e.key.toLowerCase() === 'f' && !outlineMap) {
@@ -980,16 +1031,17 @@ export function Editor({
         return;
       }
       if (e.key === 'Escape') {
+        const preserveTool = canvas.current?.hasTemporaryLasso();
         canvas.current?.cancel();
         selectItem(null);
-        setTool('select');
+        if (!preserveTool) setTool('select');
         if (focusedTopic) {
           e.preventDefault();
           selectTool.current?.focus();
         }
         return;
       }
-      if (cmd && ['z', 'y'].includes(e.key.toLowerCase())) {
+      if (historyKey) {
         e.preventDefault();
         history(e.shiftKey || e.key.toLowerCase() === 'y');
         return;
@@ -1217,7 +1269,8 @@ export function Editor({
           onFit={() => { if (sceneFrame.rect) canvas.current?.frameScene(sceneFrame.rect, sceneFrameMargin); }}
           onCoordinates={openSceneCoordinates} onCancel={() => endSceneFrame(true)} onConfirm={confirmSceneFrame} />
       )}
-      <div className="editing-area" data-outline={outlineMap ? true : undefined}>
+      <div className="editing-area" ref={presentationSurface} data-outline={outlineMap ? true : undefined}
+        data-laser-active={present && laser ? true : undefined}>
         {outlineMap && shownOutline && outlineTopicId && (
           <TopicOutline
             map={outlineMap} shown={shownOutline} topicId={outlineTopicId} tree={outlineTree}
@@ -1255,6 +1308,7 @@ export function Editor({
           onCamera={onCanvasCamera}
           tool={tool}
           setTool={setTool}
+          lasso={lasso}
           brush={brush}
           selected={selection}
           topicId={topic?.id}
@@ -1273,6 +1327,8 @@ export function Editor({
           sceneFrame={sceneFrame && { rect: sceneFrame.rect, pan: sceneFrame.pan, onRect: changeSceneFrame }}
           notice={notice}
         />
+        {present && laser && <PresentationLaser surface={presentationSurface} sceneId={presentation?.sceneId}
+          camera={camera} onDeactivate={disableLaser} />}
         {!present && !sceneFrame && (
           <>
             <div className="tool-rail" role="toolbar" aria-label="Ferramentas do quadro">
@@ -1296,12 +1352,30 @@ export function Editor({
                   </button>
                 </div>
               ))}
+              <div className="rail-slot rail-divider">
+                <button
+                  type="button"
+                  className={'rail-button ' + (lasso ? 'active' : '')}
+                  aria-label="Laço de seleção"
+                  aria-pressed={lasso}
+                  title="Laço de seleção"
+                  onClick={() => {
+                    canvas.current?.finish();
+                    setTool('select');
+                    setLasso((value) => !value);
+                  }}
+                >
+                  <LassoSelect size={21} />
+                </button>
+              </div>
             </div>
-            {(showColor || (chosen.length > 0 && tool === 'select') || presets.length > 0) && (
+            {(showColor || chosen.length > 0 || presets.length > 0) && (
               <div className="property-bar">
-                <div className="property-name" title={tool === 'select' ? selectionName : undefined}>
-                  {tool === 'select' ? selectionName : activeName}
-                </div>
+                {(showColor || chosen.length > 0) && (
+                  <div className="property-name" title={chosen.length > 0 ? selectionName : undefined}>
+                    {chosen.length > 0 ? selectionName : activeName}
+                  </div>
+                )}
                 {tool === 'select' && anyLocked && (
                   <span className="lock-state" role="status">
                     <Lock size={14} aria-hidden="true" /> Bloqueado
@@ -1380,11 +1454,13 @@ export function Editor({
                 )}
                 <div className="tool-presets" role="group" aria-label="Favoritos de ferramentas">
                   {presets.slice(0, 3).map((preset, index) => (
-                    <button key={preset.id} className="tool-preset" onClick={() => applyPreset(preset)}
-                      aria-label={`Aplicar favorito: ${preset.name}`}
+                    <button type="button" key={preset.id} className="tool-preset" onClick={() => applyPreset(preset)}
+                      aria-label={`Aplicar favorito: ${preset.name}`} aria-keyshortcuts={String(index + 1)}
+                      aria-pressed={activePreset?.id === preset.id}
                       title={`${preset.name} — ${preset.tool === 'marker' ? 'marca-texto' : 'caneta'}, ${preset.width} px (atalho ${index + 1})`}>
+                      <span className="preset-key" aria-hidden="true">{index + 1}</span>
                       <PresetSample preset={preset} />
-                      <span>{preset.name}</span>
+                      <span className="preset-name">{preset.name}</span>
                     </button>
                   ))}
                   <button className="tool-preset-manage" onClick={() => setPresetsOpen(true)} aria-label="Gerenciar estojo de ferramentas" title="Gerenciar favoritos">
@@ -1402,7 +1478,10 @@ export function Editor({
                 {tool === 'marker' && (
                   <label className="marker-opacity">
                     <span>Opacidade {Math.round(brush.markerOpacity * 100)}%</span>
-                    <input aria-label="Opacidade do marca-texto" type="range" min="5" max="80" value={Math.round(brush.markerOpacity * 100)} onChange={(e) => setBrush({ ...brush, markerOpacity: +e.target.value / 100 })} />
+                    <input aria-label="Opacidade do marca-texto" type="range" min="5" max="100"
+                      value={Math.round(brush.markerOpacity * 100)}
+                      aria-valuetext={Math.round(brush.markerOpacity * 100) + '%'}
+                      onChange={(e) => setBrush({ ...brush, markerOpacity: +e.target.value / 100 })} />
                   </label>
                 )}
                 {showText && (
@@ -1534,6 +1613,18 @@ export function Editor({
                         </IconButton>
                       </>
                     )}
+                    <select
+                      className="stack-select"
+                      aria-label="Sobreposição"
+                      title="Ordem de sobreposição dos objetos"
+                      value=""
+                      onChange={event => moveInStack(event.target.value as StackAction)}
+                    >
+                      <option value="" disabled>Sobreposição</option>
+                      {Object.entries(stackingLabels).map(([action, label]) =>
+                        <option key={action} value={action}>{label}</option>
+                      )}
+                    </select>
                     <IconButton label="Duplicar" title="Duplicar (Ctrl+D)" onClick={() => canvas.current?.duplicate()}>
                       <CopyPlus size={16} />
                     </IconButton>
@@ -1573,13 +1664,14 @@ export function Editor({
         ))}
         {present && !presentingScene && (
           <div className="presentation-actions">
-            <span>Estojo: 1, 2 ou 3</span>
+            <PresentationPreset preset={activePreset} />
             <button className="btn presentation-exit" onClick={() => endPresentation()}>
               <X size={16} /> Sair da apresentação
             </button>
           </div>
         )}
         {!presentingScene && <div className="view-dock">
+          {present && <LaserButton active={laser} onToggle={toggleLaser} />}
           {!present && !sceneFrame && (
             <>
               <IconButton
@@ -1639,7 +1731,7 @@ export function Editor({
       </div>
       {presentation && presentingScene && (
         <ScenePresentation scenes={scenes} index={presentingIndex} following={presentation.following}
-          onCommand={stepPresentation} onJump={jumpPresentation}
+          favorite={activePreset} laser={laser} onLaser={toggleLaser} onCommand={stepPresentation} onJump={jumpPresentation}
           onZoom={factor => canvas.current?.zoom(factor)} onExit={() => endPresentation()} />
       )}
       <input

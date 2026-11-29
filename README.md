@@ -8,12 +8,18 @@ Quadro branco infinito do OpenStruct para aulas, reuniões e apresentações. A 
 2. Clique em **Novo quadro**, abra um quadro salvo ou use o modelo editável **Roteiro de aula**. Clique no título para renomear.
 3. Desenhe com a caneta e o marca-texto. Escolha uma cor da paleta ou uma cor personalizada, ajuste o traço e use a borracha para apagar objetos. Clique com a ferramenta Texto para escrever. Um duplo clique na seleção permite editar textos e rótulos.
 4. Em **Fluxograma**, escolha Processo, Decisão ou Início / fim e clique no quadro. Para ligar duas formas, escolha **Conectar** e clique na origem e no destino. A seta acompanha as formas quando são movidas.
-5. Use **Inserir imagem**, arraste um arquivo para o quadro ou cole uma imagem com **Ctrl+V**. A seleção permite mover objetos e redimensionar imagens e formas pela alça inferior direita.
+5. Use **Inserir imagem**, arraste um arquivo para o quadro ou cole uma imagem com **Ctrl+V**. Clique para selecionar objetos, arraste uma área vazia para seleção retangular, use **Shift+clique** para alternar objetos ou ative **Laço de seleção**. A tecla lateral da caneta também inicia o laço temporariamente. Grupos selecionados podem ser movidos e excluídos juntos; imagens e formas isoladas podem ser redimensionadas pela alça inferior direita.
 6. Clique em **Salvar**. O quadro aparece na biblioteca da pasta selecionada. **Exportar → Quadro editável (.wbs)** grava uma cópia portátil. Na outra máquina, use **Abrir arquivo** e **Salvar** para incluí-la na biblioteca de destino.
 
 A roda do mouse aplica zoom sobre o cursor. A mão, a tecla Espaço com arraste ou o botão do meio deslocam a vista. Em telas de toque, dois dedos movem a vista e ajustam o zoom. O modo **Apresentar** amplia a área visível e oculta as ferramentas de edição.
 
 Cada traço, arraste, passagem da borracha ou edição de texto concluída ocupa um passo em **Desfazer**. **Esc** cancela a edição em andamento. Ao voltar ao conteúdo da última gravação, o indicador volta a **Salvo na pasta**. Você pode navegar e sair do quadro livremente. Para reabri-lo com o novo enquadramento, clique em **Salvar** depois de ajustar a vista.
+
+### Estojo de canetas e marca-textos
+
+Em **Estojo**, use **Novo** para guardar a configuração ativa. Você pode editar o nome, a cor e a espessura, mudar a opacidade do marca-texto ou escolher uma ou duas pontas de seta para a caneta. As setas acompanham a direção do traço. Reordene os favoritos para colocar os três mais usados no acesso rápido. O estojo fica salvo no perfil local e não precisa acompanhar o quadro para que os traços mantenham a aparência.
+
+Clique nos três atalhos numerados ou pressione **1**, **2** e **3** para trocar de ferramenta e estilo. Na apresentação, as mesmas teclas selecionam o favorito sem marcar o quadro nem atrapalhar as teclas do roteiro e do laser. Editar o estojo não altera os traços existentes.
 
 ### Organizar um roteiro com cenas
 
@@ -32,6 +38,8 @@ Confirme o ajuste para atualizar o reenquadramento, a miniatura e o PNG. O ajust
 **Apresentar** começa na cena localizada por último ou na primeira do roteiro. No painel **Cenas**, use o botão de reprodução da linha para começar diretamente naquela cena. Avance e volte pelas setas ou por **Page Down** e **Page Up**. O índice permite saltar pelo título.
 
 O quadro enquadra a região inteira para a tela atual, sem animar a troca. Arraste ou ajuste o zoom para explorar sem sair do roteiro. **Voltar à cena atual** ou **0** reenquadra a região. **Esc** retorna à vista e à seleção que estavam no editor. Quadros sem cenas continuam disponíveis para apresentação livre.
+
+Durante a apresentação, clique em **Apontador laser** ou pressione **L** para indicar algo com o mouse ou a caneta. O ponto e seu rastro somem sozinhos. Com a preferência de movimento reduzido, só aparece um ponto fixo, sem rastro ou transição. O laser não altera o quadro, o histórico, as miniaturas ou os arquivos exportados. Enquanto ele está ativo, use o botão do meio para arrastar a vista, a roda para ajustar o zoom ou as setas para mudar de cena.
 
 ### Exportar ou copiar uma imagem
 
@@ -81,6 +89,7 @@ Se o aplicativo fechar inesperadamente, abra a mesma biblioteca. Em **Rascunhos 
 | --- | --- |
 | Selecionar / mover a vista | V / H |
 | Caneta / marca-texto / borracha | P / M / E |
+| Aplicar os três primeiros favoritos do estojo | 1 / 2 / 3 |
 | Texto / fluxograma / mapa mental / imagem | T / F / G / I |
 | Encerrar edição de texto | Ctrl+Enter ou clique fora do texto |
 | Mover objeto selecionado | Setas, ou Shift+setas para passos maiores |
@@ -94,9 +103,14 @@ Se o aplicativo fechar inesperadamente, abra a mesma biblioteca. Em **Rascunhos 
 | Desfazer / refazer | Ctrl+Z / Ctrl+Shift+Z |
 | Salvar / exportar cópia | Ctrl+S / Ctrl+Shift+S |
 | Enquadrar os objetos / ajustar zoom | 0 / + e − |
+| Ligar ou desligar o apontador na apresentação | L |
 | Sair da apresentação | Esc |
 
-Para reutilizar conteúdo em outra aula, copie a seleção, abra a aula de destino e posicione o cursor sobre o quadro antes de colar. As imagens acompanham a cópia. Uma seta acompanha suas duas formas quando ambas são copiadas. Se o sistema bloquear o recorte, os originais permanecem no quadro. Use **Ctrl+Alt+V** para colar a cópia local em outra aula aberta na mesma janela.
+Para reutilizar conteúdo em outra aula, copie a seleção, abra a aula de destino e posicione o cursor sobre o quadro antes de colar. As imagens acompanham a cópia e ficam incorporadas ao arquivo da aula de destino. Ao copiar os membros de um grupo, eles são colados juntos em um novo grupo, independente do original. Uma seta só acompanha a cópia se suas duas formas forem copiadas, mesmo que você não selecione a seta separadamente. **Ctrl+D** duplica a seleção no mesmo quadro, e **Ctrl+Z** remove essa duplicata em uma única ação. Se o sistema bloquear o recorte, os originais permanecem no quadro. Use **Ctrl+Alt+V** para colar a cópia local em outra aula aberta na mesma janela.
+
+### Ordem de sobreposição
+
+Com o objeto ou grupo selecionado, abra **Sobreposição**. **Avançar** e **Recuar** deslocam a seleção um nível; **Trazer à frente** e **Enviar ao fundo** levam a seleção a um extremo, preservando a ordem entre os itens selecionados. Se um deles estiver bloqueado, desbloqueie-o antes de reordenar. As setas vinculadas ficam atrás dos objetos, mantêm suas pontas ligadas e podem ser selecionadas na parte visível. O quadro, as miniaturas e os arquivos salvos preservam a ordem. Use **Ctrl+Z** para desfazer uma alteração.
 
 ## Arquivo portátil
 
