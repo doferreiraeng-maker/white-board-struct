@@ -1,12 +1,15 @@
 import { ChevronLeft, ChevronRight, Minus, Plus, Scan, X } from 'lucide-react';
 import type { BoardScene } from './model';
 import type { PresentationCommand } from './presentation';
+import { LaserButton } from './PresentationLaser';
 import { IconButton } from './ui';
 
-export function ScenePresentation({ scenes, index, following, onCommand, onJump, onZoom, onExit }: {
+export function ScenePresentation({ scenes, index, following, laser, onLaser, onCommand, onJump, onZoom, onExit }: {
   scenes: readonly BoardScene[];
   index: number;
   following: boolean;
+  laser: boolean;
+  onLaser(): void;
   onCommand(command: PresentationCommand): void;
   onJump(id: string): void;
   onZoom(factor: number): void;
@@ -30,6 +33,7 @@ export function ScenePresentation({ scenes, index, following, onCommand, onJump,
       </div>
       <div className="presentation-tools">
         {!following && <span className="presentation-exploring">Exploração livre</span>}
+        <LaserButton active={laser} onToggle={onLaser} />
         <IconButton label="Voltar à cena atual" title="Voltar à cena atual (0)"
           onClick={() => onCommand('return')}><Scan /></IconButton>
         <IconButton label="Diminuir zoom" onClick={() => onZoom(0.8)}><Minus /></IconButton>

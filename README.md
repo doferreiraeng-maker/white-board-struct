@@ -33,6 +33,8 @@ Confirme o ajuste para atualizar o reenquadramento, a miniatura e o PNG. O ajust
 
 O quadro enquadra a região inteira para a tela atual, sem animar a troca. Arraste ou ajuste o zoom para explorar sem sair do roteiro. **Voltar à cena atual** ou **0** reenquadra a região. **Esc** retorna à vista e à seleção que estavam no editor. Quadros sem cenas continuam disponíveis para apresentação livre.
 
+Durante a apresentação, clique em **Apontador laser** ou pressione **L** para indicar algo com o mouse ou a caneta. O ponto e seu rastro somem sozinhos. Com a preferência de movimento reduzido, só aparece um ponto fixo, sem rastro ou transição. O laser não altera o quadro, o histórico, as miniaturas ou os arquivos exportados. Enquanto ele está ativo, use o botão do meio para arrastar a vista, a roda para ajustar o zoom ou as setas para mudar de cena.
+
 ### Exportar ou copiar uma imagem
 
 Abra **Exportar → Imagem PNG (.png)**. Em **Alcance**, escolha o quadro inteiro, a seleção atual ou uma das cenas salvas. Uma cena usa o retângulo que você registrou, independentemente do zoom e da posição atuais do quadro. Ela começa sem margem. Se você acrescentar margem, ela só recebe o fundo escolhido, sem trazer elementos de fora da cena.
@@ -94,6 +96,7 @@ Se o aplicativo fechar inesperadamente, abra a mesma biblioteca. Em **Rascunhos 
 | Desfazer / refazer | Ctrl+Z / Ctrl+Shift+Z |
 | Salvar / exportar cópia | Ctrl+S / Ctrl+Shift+S |
 | Enquadrar os objetos / ajustar zoom | 0 / + e − |
+| Ligar ou desligar o apontador na apresentação | L |
 | Sair da apresentação | Esc |
 
 Para reutilizar conteúdo em outra aula, copie a seleção, abra a aula de destino e posicione o cursor sobre o quadro antes de colar. As imagens acompanham a cópia e ficam incorporadas ao arquivo da aula de destino. Ao copiar os membros de um grupo, eles são colados juntos em um novo grupo, independente do original. Uma seta só acompanha a cópia se suas duas formas forem copiadas, mesmo que você não selecione a seta separadamente. **Ctrl+D** duplica a seleção no mesmo quadro, e **Ctrl+Z** remove essa duplicata em uma única ação. Se o sistema bloquear o recorte, os originais permanecem no quadro. Use **Ctrl+Alt+V** para colar a cópia local em outra aula aberta na mesma janela.
