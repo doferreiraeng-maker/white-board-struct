@@ -28,6 +28,7 @@ import {
   Check,
   Pipette,
   PenLine,
+  LassoSelect,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { BoardCanvas } from './BoardCanvas';
@@ -98,7 +99,11 @@ export function Editor({
     file = useRef(initial.entry);
   const [tool, setTool] = useState<Tool>('pen'),
     [brush, setBrush] = useState<Brush>({ color: colors[1][1], width: 4, size: 30, shape: 'process' });
-  const [selected, select] = useState<string | null>(null),
+  const [selectedIds, setSelectedIds] = useState<string[]>([]),
+    [lasso, setLasso] = useState(false),
+    selected = selectedIds.length === 1 ? selectedIds[0] : null,
+    select = useCallback((id: string | null) => setSelectedIds(id ? [id] : []), []),
+    selectMany = useCallback((ids: string[]) => setSelectedIds([...new Set(ids)]), []),
     [present, setPresent] = useState(false),
     [help, setHelp] = useState(false);
   const [exit, setExit] = useState<Destination | null>(null),
@@ -178,11 +183,16 @@ export function Editor({
   function activate(next: Tool | 'image') {
     canvas.current?.finish();
     if (next === 'image') {
+      setLasso(false);
+      select(null);
       imageInput.current?.click();
       return;
     }
     setTool(next);
-    if (next !== 'select') select(null);
+    if (next !== 'select') {
+      select(null);
+      setLasso(false);
+    }
   }
   function recolor(color: string) {
     setBrush((b) => ({ ...b, color }));
@@ -192,9 +202,9 @@ export function Editor({
     }
   }
   function eraseSelected() {
-    if (selected) {
-      change(removeItems(current(), new Set([selected])));
-      select(null);
+    if (selectedIds.length) {
+      change(removeItems(current(), new Set(selectedIds)));
+      selectMany([]);
     }
   }
   async function persist(copy = false): Promise<boolean> {
@@ -364,16 +374,23 @@ export function Editor({
         canvas.current?.edit();
         return;
       }
-      if (item && item.kind !== 'edge' && e.key.startsWith('Arrow')) {
+      if (selectedIds.length && e.key.startsWith('Arrow')) {
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0,
           dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
         const b = current();
+        const movingIds = new Set(selectedIds);
+        for (const candidate of b.items) {
+          if (candidate.kind === 'edge' && movingIds.has(candidate.id)) {
+            movingIds.add(candidate.from);
+            movingIds.add(candidate.to);
+          }
+        }
         change({
           ...b,
           items: b.items.map((i) =>
-            i.id === item.id ? { ...item, x: item.x + dx, y: item.y + dy } : i,
+            movingIds.has(i.id) && i.kind !== 'edge' ? { ...i, x: i.x + dx, y: i.y + dy } : i,
           ),
         });
         return;
@@ -536,7 +553,10 @@ export function Editor({
           setTool={setTool}
           brush={brush}
           selected={selected}
+          selectedIds={selectedIds}
           select={select}
+          selectMany={selectMany}
+          lasso={lasso}
           api={canvas}
           present={present}
           notice={notice}
@@ -563,8 +583,22 @@ export function Editor({
                   </button>
                 </div>
               ))}
+              <div className="rail-slot rail-divider">
+                <button
+                  className={'rail-button ' + (lasso ? 'active' : '')}
+                  aria-label="Laço de seleção"
+                  aria-pressed={lasso}
+                  title="Laço de seleção (temporário)"
+                  onClick={() => {
+                    setTool('select');
+                    setLasso((value) => !value);
+                  }}
+                >
+                  <LassoSelect size={21} />
+                </button>
+              </div>
             </div>
-            {(showColor || (item && tool === 'select')) && (
+            {(showColor || (selectedIds.length > 0 && tool === 'select')) && (
               <div className="property-bar">
                 <div className="property-name">{tool === 'select' ? 'Seleção' : activeName}</div>
                 {(tool === 'shape' || tool === 'connect') && (
@@ -654,14 +688,24 @@ export function Editor({
                     </select>
                   </label>
                 )}
-                {tool === 'select' && item && (
+                {tool === 'select' && selectedIds.length > 1 && (
+                  <span aria-live="polite">{selectedIds.length} objetos selecionados</span>
+                )}
+                {tool === 'select' && selectedIds.length > 0 && (
                   <div className="selection-actions">
-                    {(item.kind === 'text' || item.kind === 'shape') && (
+                    {selectedIds.length === 1 && (item?.kind === 'text' || item?.kind === 'shape') && (
                       <IconButton label="Editar texto" onClick={() => canvas.current?.edit()}>
                         <PenLine size={16} />
                       </IconButton>
                     )}
-                    <IconButton label="Excluir objeto" onClick={eraseSelected}>
+                    <IconButton
+                      label={
+                        selectedIds.length > 1
+                          ? `Excluir ${selectedIds.length} objetos`
+                          : 'Excluir objeto'
+                      }
+                      onClick={eraseSelected}
+                    >
                       <Trash2 size={16} />
                     </IconButton>
                   </div>

@@ -8,7 +8,7 @@ Quadro branco infinito do OpenStruct para aulas, reuniões e apresentações. A 
 2. Clique em **Novo quadro**, abra um quadro salvo ou use o modelo editável **Roteiro de aula**. Clique no título para renomear.
 3. Desenhe com a caneta e o marca-texto. Escolha uma cor da paleta ou uma cor personalizada, ajuste o traço e use a borracha para apagar objetos. Clique com a ferramenta Texto para escrever. Um duplo clique na seleção permite editar textos e rótulos.
 4. Em **Fluxograma**, escolha Processo, Decisão ou Início / fim e clique no quadro. Para ligar duas formas, escolha **Conectar** e clique na origem e no destino. A seta acompanha as formas quando são movidas.
-5. Use **Inserir imagem**, arraste um arquivo para o quadro ou cole uma imagem com **Ctrl+V**. A seleção permite mover objetos e redimensionar imagens e formas pela alça inferior direita.
+5. Use **Inserir imagem**, arraste um arquivo para o quadro ou cole uma imagem com **Ctrl+V**. Clique para selecionar um objeto, arraste uma área vazia para selecionar vários, ou use **Shift+clique** para alternar objetos. O botão **Laço de seleção** seleciona objetos contornados pelo gesto; a seleção permite mover e excluir grupos. Imagens e formas selecionadas individualmente podem ser redimensionadas pela alça inferior direita.
 6. Clique em **Salvar**. O quadro aparece na biblioteca da pasta selecionada. **Exportar** grava uma cópia portátil. Na outra máquina, use **Abrir arquivo** e **Salvar** para incluí-la na biblioteca de destino.
 
 A roda do mouse aplica zoom sobre o cursor. A mão, a tecla Espaço com arraste ou o botão do meio deslocam a vista. Em telas de toque, dois dedos movem a vista e ajustam o zoom. O modo **Apresentar** amplia a área visível e oculta as ferramentas de edição.

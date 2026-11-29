@@ -10,7 +10,7 @@ import {
   pack,
   unpack,
 } from '../src/archive.ts';
-import { blank, edges, fit, initialCamera, lesson, removeItems, world, zoomAt } from '../src/model.ts';
+import { blank, edges, fit, initialCamera, lesson, removeItems, selectLasso, selectRectangle, world, zoomAt } from '../src/model.ts';
 import { importPackage, listCards } from '../src/storage.ts';
 
 const png = Uint8Array.from(
@@ -211,6 +211,22 @@ test('zoom preserva o ponto sob o cursor em coordenadas negativas e enquadrament
     frame = fit(b.items, view);
   assert.ok(frame.zoom > 0 && Number.isFinite(frame.x));
   assert.deepEqual(fit([], view), initialCamera);
+});
+
+test('seleção retangular usa coordenadas do quadro e o laço respeita o contorno, incluindo traços e setas', () => {
+  const board = blank();
+  const a = { id: 'a', kind: 'shape', shape: 'process', label: 'A', color: '#123456', x: -30, y: -20, w: 20, h: 20 };
+  const b = { ...a, id: 'b', x: 40, y: 40 };
+  const stroke = { id: 'ink', kind: 'ink', x: -8, y: 2, color: '#000', width: 2, marker: false, points: [{ x: 0, y: 0 }, { x: 12, y: 0 }] };
+  const edge = { id: 'edge', kind: 'edge', from: 'a', to: 'b', color: '#000' };
+  board.items = [a, b, stroke, edge];
+  const lines = edges(board);
+  assert.deepEqual(selectRectangle(board.items, { x: -35, y: -25, w: 25, h: 30 }, lines), ['a', 'edge']);
+  const polygon = [{ x: -35, y: -25 }, { x: 5, y: -25 }, { x: 5, y: 10 }, { x: -35, y: 10 }];
+  assert.deepEqual(selectLasso(board.items, polygon, lines), ['a', 'ink', 'edge']);
+  const triangle = [{ x: -30, y: -20 }, { x: 10, y: -20 }, { x: -30, y: 20 }];
+  const cornerBoxOnly = { ...b, x: 5, y: 5 };
+  assert.ok(!selectLasso([cornerBoxOnly], triangle).includes('b'), 'não seleciona só por estar na caixa delimitadora do laço');
 });
 
 test('nomes portáteis removem separadores e diferenciam quadros com o mesmo título', () => {
