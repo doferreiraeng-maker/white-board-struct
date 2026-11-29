@@ -1,8 +1,12 @@
 import { MAX_MIND_MAP_TOPICS, effectiveLayout, layoutMindMap, mindMapChildren, revealTopic, uid, withBranchSides } from './model.ts';
-import type { MindMap, MindMapTopic, Point } from './model.ts';
+import type { MindMap, MindMapDirection, MindMapTopic, Point } from './model.ts';
 
 export type Placement = 'child' | 'above' | 'below';
+export type TopicCommand = 'append' | 'above' | 'below' | 'rename';
 export type BranchCommand = 'up' | 'down' | 'promote' | 'demote';
+export const branchCommandKeys: Record<MindMapDirection, BranchCommand> = {
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'promote', ArrowRight: 'demote',
+};
 
 export function descendants(map: MindMap, id: string) {
   const children = mindMapChildren(map);
@@ -11,7 +15,7 @@ export function descendants(map: MindMap, id: string) {
   return ids;
 }
 
-export function moveBranch(map: MindMap, id: string, targetId: string, placement: Placement): MindMap {
+export function moveBranch(map: MindMap, id: string, targetId: string, placement: Placement, keepSide = false): MindMap {
   const source = map.topics.find(t => t.id === id);
   const target = map.topics.find(t => t.id === targetId);
   if (!source || !target || id === map.rootId || descendants(map, id).has(targetId)) return map;
@@ -19,19 +23,22 @@ export function moveBranch(map: MindMap, id: string, targetId: string, placement
   if (!parentId) return map;
   const topics = map.topics.filter(t => t !== source);
   const index = placement === 'child' ? topics.length : topics.indexOf(target) + Number(placement === 'below');
-  const side = parentId === map.rootId ? target.side ?? source.side : undefined;
+  // Reordering lines in the outline preserves each sibling's side on the radial canvas.
+  const neighborSide = keepSide && parentId === source.parentId ? source.side : target.side ?? source.side;
+  const side = parentId === map.rootId ? neighborSide : undefined;
   const moved: MindMapTopic = { id, label: source.label, parentId, ...(source.pin && { pin: source.pin }), ...(source.layoutMode && { layoutMode: source.layoutMode }), ...(source.collapsed && { collapsed: true }) };
   if (side) moved.side = side;
   topics.splice(index, 0, moved);
   return revealTopic(withBranchSides({ ...map, topics }), id);
 }
 
-export function commandTarget(map: MindMap, id: string, command: BranchCommand) {
+export function commandTarget(map: MindMap, id: string, command: BranchCommand, includeBothSides = false) {
   const topic = map.topics.find(t => t.id === id);
   if (!topic?.parentId) return;
   if (command === 'promote') return topic.parentId === map.rootId ? undefined :
     { id: topic.parentId, placement: 'below' as const };
-  const siblings = map.topics.filter(t => t.parentId === topic.parentId && ((map.layoutMode ?? 'radial') !== 'radial' || t.side === topic.side));
+  const withinSide = !includeBothSides && (map.layoutMode ?? 'radial') === 'radial';
+  const siblings = map.topics.filter(t => t.parentId === topic.parentId && (!withinSide || t.side === topic.side));
   const index = siblings.indexOf(topic);
   const target = siblings[index + (command === 'down' ? 1 : -1)];
   if (target) return { id: target.id, placement: (command === 'demote' ? 'child' : command === 'up' ? 'above' : 'below') as Placement };

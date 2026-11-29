@@ -54,6 +54,8 @@ type Props = {
   selectMany: (ids: string[]) => void;
   toggle: (id: string) => void;
   onCreateMap: (at: Point) => void;
+  onPasteOutline: (text: string, at: Point) => boolean;
+  outlineFocus?: (mapId: string, topicId: string) => void;
   onRenameTopic: (map: MindMap, topicId: string) => void;
   present: boolean;
   notice: (s: string) => void;
@@ -100,6 +102,7 @@ export function BoardCanvas(p: Props) {
   const host = useRef<HTMLDivElement>(null),
     area = useRef<SVGSVGElement>(null);
   const pasteTarget = useRef<HTMLTextAreaElement>(null);
+  const pasteOrigin = useRef<HTMLElement | null>(null);
   const [view, setView] = useState({ w: 1000, h: 600 });
   const gesture = useRef<Gesture | null>(null),
     touches = useRef(new Map<number, Point>());
@@ -289,6 +292,7 @@ export function BoardCanvas(p: Props) {
     finishEdit();
   }
   function focusTopic(mapId: string, topicId: string, reveal = true) {
+    if (p.outlineFocus) return p.outlineFocus(mapId, topicId);
     const target = area.current?.querySelector<SVGGElement>(
       `[data-item="${CSS.escape(mapId)}"] [data-topic="${CSS.escape(topicId)}"]`,
     );
@@ -397,6 +401,7 @@ export function BoardCanvas(p: Props) {
       target instanceof Element &&
       !!target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),dialog,[role=dialog]');
     const down = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (!editable(e.target) && !clipboardBlocked() && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey &&
           e.target instanceof Element && e.target.hasAttribute('data-topic')) {
         const selection = topicSelection();
@@ -416,9 +421,11 @@ export function BoardCanvas(p: Props) {
         !editable(e.target) &&
         !document.querySelector('[aria-modal=true]')
       ) {
+        const target = e.target;
+        pasteOrigin.current = p.outlineFocus && target instanceof HTMLElement && target.closest('.topic-outline') ? target : null;
         pasteTarget.current?.focus({ preventScroll: true });
       }
-      if (e.code === 'Space' && !editable(e.target) && !(e.target instanceof HTMLButtonElement)) {
+      if (!p.outlineFocus && e.code === 'Space' && !editable(e.target) && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         if (!e.repeat && e.target instanceof Element && e.target.hasAttribute('data-topic') && primary)
           spaceTap.current = { mapId: primary, id: e.target.getAttribute('data-topic')! };
@@ -452,7 +459,9 @@ export function BoardCanvas(p: Props) {
         return;
       if (fromCanvas) {
         e.preventDefault();
-        area.current?.focus({ preventScroll: true });
+        const origin = pasteOrigin.current;
+        pasteOrigin.current = null;
+        (origin?.isConnected ? origin : area.current)?.focus({ preventScroll: true });
       }
       const text = e.clipboardData?.getData('text/plain') ?? '';
       if (text.startsWith(branchPrefix)) {
@@ -476,7 +485,11 @@ export function BoardCanvas(p: Props) {
       if (files.length) {
         e.preventDefault();
         void insertImages(files, pointer.current ? toWorld(pointer.current) : undefined);
+        return;
       }
+      const onBoard = fromCanvas || (e.target instanceof Node && host.current?.contains(e.target));
+      if ((onBoard || p.outlineFocus) && !clipboardBlocked() &&
+          p.onPasteOutline(text, pointer.current ? toWorld(pointer.current) : camera.current)) e.preventDefault();
     };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
