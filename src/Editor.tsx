@@ -237,6 +237,7 @@ export function Editor({
     [presetsOpen, setPresetsOpen] = useState(false),
     [lastPresetId, setLastPresetId] = useState<string>();
   const [drawWithFinger, setDrawWithFinger] = useState(readFingerDrawing);
+  const [eraser, setEraser] = useState<{ mode: 'object' | 'segment'; diameter: number }>({ mode: 'object', diameter: 24 });
   const activePreset = presets.find(p => p.id === lastPresetId && p.tool === tool &&
     p.color === brush.color && p.width === brush.width &&
     (p.tool === 'pen' ? p.tip === brush.tip : p.opacity === brush.markerOpacity));
@@ -1418,6 +1419,7 @@ export function Editor({
           brush={brush}
           noteStyle={noteStyle}
           drawWithFinger={drawWithFinger}
+          eraser={eraser}
           snap={snap}
           selected={selection}
           topicId={topic?.id}
@@ -1479,8 +1481,18 @@ export function Editor({
                 </button>
               </div>
             </div>
-            {(showColor || showNote || chosen.length > 0 || presets.length > 0) && (
+            {(showColor || showNote || tool === 'eraser' || chosen.length > 0 || presets.length > 0) && (
               <div className="property-bar">
+                {tool === 'eraser' && <>
+                  <label>Borracha <select aria-label="Modo da borracha" value={eraser.mode}
+                    onChange={e => { canvas.current?.finish(); setEraser({ ...eraser, mode: e.target.value as 'object' | 'segment' }); }}>
+                    <option value="object">Objeto</option><option value="segment">Trecho</option>
+                  </select></label>
+                  <label>Diâmetro <select aria-label="Diâmetro da borracha em unidades do quadro" value={eraser.diameter}
+                    onChange={e => { canvas.current?.finish(); setEraser({ ...eraser, diameter: Number(e.target.value) }); }}>
+                    {[8,16,24,40,80,160].map(d => <option key={d} value={d}>{d} unidades</option>)}
+                  </select></label>
+                </>}
                 {(showColor || showNote || chosen.length > 0) && (
                   <div className="property-name" title={chosen.length > 0 ? selectionName : undefined}>
                     {chosen.length > 0 ? selectionName : activeName}
@@ -1779,7 +1791,8 @@ export function Editor({
             <div className="canvas-note">
               <span className="active-tool">{activeName}</span>
               <span>
-                {tool !== 'select' ? hints[tool]
+                {tool === 'eraser' && eraser.mode === 'segment' ? 'Arraste para apagar só o trecho de tinta · Desfazer recompõe a passada'
+                  : tool !== 'select' ? hints[tool]
                   : anyLocked ? 'Objeto bloqueado · Ctrl+Shift+L desbloqueia'
                   : topic ? 'Tab cria filho · Enter cria irmão · F2 renomeia · Esc sai do mapa'
                   : chosen.length > 1 ? 'Shift+clique acrescenta ou retira · Ctrl+G agrupa · Esc limpa a seleção'
