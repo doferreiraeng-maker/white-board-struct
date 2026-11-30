@@ -14,6 +14,7 @@ from zipfile import ZipFile
 from playwright.sync_api import expect, sync_playwright
 from clipboard_smoke import check_multiselect_clipboard, check_selection_clipboard
 from selection_smoke import check_area_selection
+from ruler_smoke import check_ruler
 from arrange_smoke import check_arrangement
 from background_smoke import check_background
 from groups_smoke import check_groups_and_locks, check_locked_map
@@ -475,8 +476,9 @@ def check_touch_viewport(browser, url):
 
 
 def main():
-    url = "http://127.0.0.1:4383"
-    server = subprocess.Popen(["node", "node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--port", "4383", "--strictPort"], cwd=ROOT)
+    port = os.getenv("WBS_TEST_PORT", "4383")
+    url = f"http://127.0.0.1:{port}"
+    server = subprocess.Popen(["node", "node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--port", port, "--strictPort"], cwd=ROOT)
     try:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         for _ in range(100):
@@ -491,6 +493,7 @@ def main():
             check_selection_clipboard(browser, url)
             check_multiselect_clipboard(browser, url, Path(tmp))
             check_area_selection(browser, url)
+            check_ruler(browser, url, Path(tmp))
             check_arrangement(browser, url)
             check_background(browser, url, Path(tmp))
             check_groups_and_locks(browser, url)
