@@ -54,6 +54,9 @@ import type { ScenePrompt } from './BoardScenes';
 import { SceneFrameCoordinates, SceneFrameToolbar } from './SceneFrameControls';
 import { ScenePresentation } from './ScenePresentation';
 import { LaserButton, PresentationLaser } from './PresentationLaser';
+import { AnnotationControls, AnnotationExitDialog } from './PresentationAnnotations';
+import { appendAnnotations, createAnnotations, recordAnnotations, undoAnnotations } from './presentation-annotations';
+import type { AnnotationHistory, PresentationTool } from './presentation-annotations';
 import { presentationCommand, presentationStart, presentationTarget } from './presentation';
 import type { PresentationCommand } from './presentation';
 import { addBoardScene, moveBoardScene, removeBoardScene, renameBoardScene, updateBoardSceneRect } from './board-scenes';
@@ -66,7 +69,7 @@ import {
   appendMindMapTopic, colors, createMindMap, defaultMarkerOpacity, findDirectionalMindMapTopic, insertMindMapSibling,
   isMindMapDirection, MAX_MIND_MAP_LABEL, MAX_MIND_MAP_TOPICS, removeItems, renameMindMapTopic, uid,
 } from './model';
-import type { Board, BoardScene, Bounds, Camera, MindMap, Point, ShapeKind, Tool } from './model';
+import type { Board, BoardScene, Bounds, Camera, Ink, MindMap, Point, ShapeKind, Tool } from './model';
 import { groupItems, groupOf, moveItems, setLocked, ungroupItems, unlockedIds, withGroups } from './groups';
 import { reorderStack, stackingLabels } from './stacking';
 import type { StackAction } from './stacking';
@@ -229,7 +232,19 @@ export function Editor({
     [selectedTopic, setSelectedTopic] = useState<string>(),
     [help, setHelp] = useState(false);
   const [presentation, setPresentation] = useState<PresentationView>();
-  const [laser, setLaser] = useState(false);
+  const [presentationTool, setPresentationTool] = useState<PresentationTool>('move');
+  const [annotations, setAnnotations] = useState(createAnnotations);
+  const latestAnnotations = useRef(annotations);
+  const [annotationExit, setAnnotationExit] = useState<{ error?: string }>();
+  const laser = presentationTool === 'laser';
+  const updateAnnotations = useCallback((next: AnnotationHistory) => {
+    if (latestAnnotations.current === next) return;
+    latestAnnotations.current = next;
+    setAnnotations(next);
+  }, []);
+  const recordInk = useCallback((strokes: readonly Ink[]) => {
+    updateAnnotations(recordAnnotations(latestAnnotations.current, strokes));
+  }, [updateAnnotations]);
   const [selectedSceneId, setSelectedSceneId] = useState<string>();
   const presentedFrom = useRef<PresentationOrigin | null>(null);
   const presentationSurface = useRef<HTMLDivElement>(null);
@@ -455,10 +470,8 @@ export function Editor({
     }
   }
   function applyPreset(preset: Preset) {
-    if (!present) {
-      canvas.current?.finish();
-      selectItem(null);
-    }
+    canvas.current?.finish();
+    if (!present) selectItem(null);
     setBrush(current => ({
       ...current, color: preset.color, width: preset.width,
       ...(preset.tool === 'pen' ? { tip: preset.tip } : { markerOpacity: preset.opacity }),
@@ -888,7 +901,9 @@ export function Editor({
     };
     presentedFrom.current = origin;
     const sceneId = presentationStart(current().scenes ?? [], preferred ?? selectedScene?.id);
-    setLaser(false);
+    setPresentationTool('move');
+    updateAnnotations(createAnnotations());
+    setAnnotationExit(undefined);
     setPresentation({ sceneId, following: !!sceneId });
     if (!origin.requestedFullscreen) return;
     try {
@@ -900,20 +915,45 @@ export function Editor({
       }).catch(() => {});
     } catch { /* The in-window presentation is still available. */ }
   }
-  const endPresentation = useCallback((leaveFullscreen = true) => {
+  const finishPresentation = useCallback(() => {
     const origin = presentedFrom.current;
     if (!origin) return;
     presentedFrom.current = null;
     canvas.current?.cancel();
-    setLaser(false);
+    setPresentationTool('move');
+    updateAnnotations(createAnnotations());
+    setAnnotationExit(undefined);
     setPresentation(undefined);
     onCamera(origin.camera);
-    if (leaveFullscreen && origin.requestedFullscreen && document.fullscreenElement === document.documentElement)
+    if (origin.requestedFullscreen && document.fullscreenElement === document.documentElement)
       void document.exitFullscreen?.().catch(() => {});
     requestAnimationFrame(() => {
       if (!presentedFrom.current) presentationButton.current?.focus({ preventScroll: true });
     });
-  }, [onCamera]);
+  }, [onCamera, updateAnnotations]);
+  const disableLaser = useCallback(() => setPresentationTool(tool => tool === 'laser' ? 'move' : tool), []);
+  const endPresentation = useCallback(() => {
+    if (!presentedFrom.current) return;
+    canvas.current?.finish();
+    if (latestAnnotations.current.strokes.length) {
+      canvas.current?.cancel();
+      disableLaser();
+      setAnnotationExit(previous => previous ?? {});
+    } else finishPresentation();
+  }, [disableLaser, finishPresentation]);
+  function returnToPresentation() {
+    setAnnotationExit(undefined);
+    requestAnimationFrame(() => canvas.current?.focus());
+  }
+  function keepAnnotations() {
+    const next = appendAnnotations(current(), latestAnnotations.current.strokes);
+    try { checkBoardCapacity(next); } catch (error) {
+      setAnnotationExit({ error: errorMessage(error) });
+      return;
+    }
+    finishPresentation();
+    change(next);
+  }
   useLayoutEffect(() => {
     if (present) canvas.current?.focus();
   }, [present]);
@@ -922,26 +962,46 @@ export function Editor({
       const origin = presentedFrom.current;
       if (!origin) return;
       if (document.fullscreenElement) origin.sawFullscreen = true;
-      else if (origin.sawFullscreen) endPresentation(false);
+      else if (origin.sawFullscreen) {
+        origin.sawFullscreen = false;
+        endPresentation();
+      }
     };
     document.addEventListener('fullscreenchange', full);
     return () => document.removeEventListener('fullscreenchange', full);
   }, [endPresentation]);
-  const disableLaser = useCallback(() => setLaser(false), []);
-  function toggleLaser() {
+  function selectPresentationTool(tool: PresentationTool) {
+    canvas.current?.finish();
     canvas.current?.cancel();
-    setLaser(active => !active);
+    setPresentationTool(tool);
     canvas.current?.focus();
+  }
+  function toggleLaser() {
+    selectPresentationTool(laser ? 'move' : 'laser');
+  }
+  function undoAnnotation() {
+    canvas.current?.finish();
+    updateAnnotations(undoAnnotations(latestAnnotations.current));
+    canvas.current?.focus();
+  }
+  function clearAnnotations() {
+    canvas.current?.finish();
+    recordInk([]);
+    canvas.current?.focus();
+  }
+  function zoomPresentation(factor: number) {
+    canvas.current?.finish();
+    canvas.current?.zoom(factor);
   }
   function jumpPresentation(id: string) {
     if (!current().scenes?.some(scene => scene.id === id)) return;
-    canvas.current?.cancel();
+    canvas.current?.finish();
     setPresentation(previous => previous ? { sceneId: id, following: true } : previous);
     canvas.current?.focus();
   }
   function stepPresentation(command: PresentationCommand) {
     const route = current().scenes;
-    canvas.current?.cancel();
+    canvas.current?.finish();
     if (!route?.length) {
       if (command === 'return') canvas.current?.fit();
       return;
@@ -955,25 +1015,35 @@ export function Editor({
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || help || presetsOpen || exit || conflict || topicPrompt || outlinePaste || exportDoc || scenePrompt || sceneCoordinates || (e.target instanceof Element && e.target.closest('dialog'))) return;
+      if (e.defaultPrevented || help || presetsOpen || exit || conflict || topicPrompt || outlinePaste || exportDoc || scenePrompt || sceneCoordinates || annotationExit || (e.target instanceof Element && e.target.closest('dialog'))) return;
       const target = e.target instanceof Element ? e.target : null,
         editing = !!target?.closest('input,textarea,select,[contenteditable=true]'),
         cmd = e.ctrlKey || e.metaKey;
       const favorite = !editing && !cmd && !e.altKey && !e.shiftKey && /^[1-3]$/.test(e.key)
         ? presets[Number(e.key) - 1] : undefined;
       if (present) {
+        const letter = e.key.toLowerCase();
         if (e.key === 'Escape') {
           e.preventDefault();
           endPresentation();
+        } else if (cmd && (letter === 'z' || letter === 'y' || letter === 's')) {
+          e.preventDefault();
+          if (letter === 'z' && !e.shiftKey && !e.altKey && !e.repeat) undoAnnotation();
         } else if (!editing && !cmd && !e.altKey) {
           if (favorite) {
             e.preventDefault();
             if (!e.repeat) applyPreset(favorite);
             return;
           }
-          if (e.key.toLowerCase() === 'l') {
+          if (letter === 'l') {
             e.preventDefault();
             if (!e.repeat) toggleLaser();
+            return;
+          }
+          const annotationTool = letter === 'p' ? 'pen' : letter === 'e' ? 'eraser' : letter === 'h' ? 'move' : undefined;
+          if (annotationTool) {
+            e.preventDefault();
+            if (!e.repeat) selectPresentationTool(annotationTool);
             return;
           }
           const command = presentationCommand(e.key);
@@ -982,9 +1052,9 @@ export function Editor({
             stepPresentation(command);
           } else if (['+', '=', '-'].includes(e.key)) {
             e.preventDefault();
-            canvas.current?.zoom(e.key === '-' ? 0.8 : 1.25);
+            zoomPresentation(e.key === '-' ? 0.8 : 1.25);
           } else if (e.key === 'Delete' || e.key === 'Backspace') e.preventDefault();
-        } else if (cmd && e.key.toLowerCase() === 's') e.preventDefault();
+        }
         return;
       }
       if (sceneFrame) {
@@ -1149,6 +1219,9 @@ export function Editor({
     chosen.length < 2 ? 'Seleção' : wholeGroup ? `Grupo · ${chosen.length} objetos` : `${chosen.length} objetos`
   );
   const activeName = tool === 'connect' ? 'Conector' : tools.find((t) => t.id === tool)?.name;
+  const annotationControls = present && <AnnotationControls tool={presentationTool}
+    canUndo={annotations.past.length > 0} hasInk={annotations.strokes.length > 0}
+    onTool={selectPresentationTool} onUndo={undoAnnotation} onClear={clearAnnotations} />;
   function strokeWidth(size: number) {
     setBrush((b) => ({ ...b, width: size }));
     if (tool === 'select' && item?.kind === 'ink' && !item.locked) {
@@ -1327,6 +1400,7 @@ export function Editor({
           api={canvas}
           present={present}
           presentationRect={presentation?.following ? presentingScene?.rect : undefined}
+          annotations={present ? { tool: presentationTool, strokes: annotations.strokes, onChange: recordInk } : undefined}
           sceneFrame={sceneFrame && { rect: sceneFrame.rect, pan: sceneFrame.pan, onRect: changeSceneFrame }}
           notice={notice}
         />
@@ -1672,14 +1746,15 @@ export function Editor({
             Rascunho recuperável às {new Date(draftStatus.time).toLocaleTimeString('pt-BR')}
           </div>
         ))}
-        {present && !presentingScene && (
+        {present && !presentingScene && <>
+          <div className="presentation-annotations-float">{annotationControls}</div>
           <div className="presentation-actions">
             <PresentationPreset preset={activePreset} />
-            <button className="btn presentation-exit" onClick={() => endPresentation()}>
+            <button className="btn presentation-exit" onClick={endPresentation}>
               <X size={16} /> Sair da apresentação
             </button>
           </div>
-        )}
+        </>}
         {!presentingScene && <div className="view-dock">
           {present && <LaserButton active={laser} onToggle={toggleLaser} />}
           {!present && !sceneFrame && (
@@ -1694,25 +1769,25 @@ export function Editor({
               <i />
             </>
           )}
-          <IconButton label="Diminuir zoom" onClick={() => canvas.current?.zoom(0.8)}>
+          <IconButton label="Diminuir zoom" onClick={() => present ? zoomPresentation(0.8) : canvas.current?.zoom(0.8)}>
             <Minus />
           </IconButton>
           <button
             className="zoom-value"
             title="Restaurar zoom de 100%"
             aria-label="Restaurar zoom de 100%"
-            onClick={() => canvas.current?.zoom(1 / cam.current.zoom)}
+            onClick={() => present ? zoomPresentation(1 / cam.current.zoom) : canvas.current?.zoom(1 / cam.current.zoom)}
           >
             {Math.round(camera.zoom * 100)}%
           </button>
-          <IconButton label="Aumentar zoom" onClick={() => canvas.current?.zoom(1.25)}>
+          <IconButton label="Aumentar zoom" onClick={() => present ? zoomPresentation(1.25) : canvas.current?.zoom(1.25)}>
             <Plus />
           </IconButton>
           <i />
           <IconButton
             label="Enquadrar conteúdo"
             title="Enquadrar conteúdo (0)"
-            onClick={() => canvas.current?.fit()}
+            onClick={() => present ? stepPresentation('return') : canvas.current?.fit()}
           >
             <Expand />
           </IconButton>
@@ -1741,8 +1816,8 @@ export function Editor({
       </div>
       {presentation && presentingScene && (
         <ScenePresentation scenes={scenes} index={presentingIndex} following={presentation.following}
-          favorite={activePreset} laser={laser} onLaser={toggleLaser} onCommand={stepPresentation} onJump={jumpPresentation}
-          onZoom={factor => canvas.current?.zoom(factor)} onExit={() => endPresentation()} />
+          favorite={activePreset} annotations={annotationControls} laser={laser} onLaser={toggleLaser}
+          onCommand={stepPresentation} onJump={jumpPresentation} onZoom={zoomPresentation} onExit={endPresentation} />
       )}
       <input
         type="file"
@@ -1757,6 +1832,8 @@ export function Editor({
           void canvas.current?.images(files);
         }}
       />
+      {annotationExit && <AnnotationExitDialog count={annotations.strokes.length} error={annotationExit.error}
+        onReturn={returnToPresentation} onDiscard={finishPresentation} onKeep={keepAnnotations} />}
       {presetsOpen && <PresetManager presets={presets} onChange={updatePresets} onClose={() => setPresetsOpen(false)} brush={brush} tool={tool === 'marker' ? 'marker' : 'pen'} />}
       {help && (
         <Modal title="Atalhos do quadro" onClose={() => setHelp(false)}>

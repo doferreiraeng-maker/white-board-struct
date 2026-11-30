@@ -688,7 +688,8 @@ kbd {
 .property-bar,
 .view-dock,
 .presentation-exit,
-.presentation-actions {
+.presentation-actions,
+.presentation-annotations-float {
   background: #fff;
   border: 1px solid #dce0e7;
   box-shadow:
@@ -1238,6 +1239,23 @@ dialog[aria-label="Estojo de ferramentas"] { width: min(720px, calc(100vw - 28px
 }
 .editing-area[data-laser-active] .cursor-hand .drawing { cursor: crosshair; }
 .presentation-laser-button[aria-pressed="true"] { color: #942335; background: #fae4e7; }
+.presentation-annotation-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+.presentation-annotation-tools > span {
+  padding: 0 5px;
+  color: #4c6071;
+  font-size: 13px;
+}
+.presentation-annotations-float {
+  position: absolute;
+  top: 15px;
+  left: 17px;
+  padding: 3px;
+}
 .scene-presentation {
   display: flex;
   flex: none;
@@ -1278,11 +1296,19 @@ dialog[aria-label="Estojo de ferramentas"] { width: min(720px, calc(100vw - 28px
 .presentation-exploring { font-size: 12px; }
 .presentation-tools { flex: none; }
 .presentation-leave { min-height: 34px; padding: 0 9px; font-size: 13px; }
-@media (max-width: 650px) {
+@media (max-width: 920px) {
   .scene-presentation { flex-wrap: wrap; padding: 5px 8px; }
   .presentation-route { flex-basis: 100%; max-width: none; }
   .scene-presentation .presentation-preset { max-width: 130px; }
   .presentation-tools { margin-left: auto; }
+}
+@media (max-width: 650px) {
+  .presentation-annotations-float { top: auto; bottom: 56px; left: 8px; }
+  .scene-presentation { gap: 4px 8px; }
+  .scene-presentation :is(.presentation-annotation-tools, .presentation-tools) { gap: 2px; }
+  .scene-presentation .icon-button { width: 30px; height: 32px; }
+  .scene-presentation .presentation-annotation-tools > span { display: none; }
+  .presentation-tools { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
 }
 dialog {
   width: min(465px, calc(100vw - 32px));
@@ -1331,7 +1357,7 @@ dialog p {
 .copy-form textarea {
   resize: vertical;
 }
-dialog .conflict-error { margin-top: 10px; color: #9d2724; }
+dialog :is(.conflict-error, .annotation-exit-error) { margin-top: 10px; color: #9d2724; }
 .modal-buttons {
   display: flex;
   justify-content: flex-end;

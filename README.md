@@ -47,9 +47,15 @@ Confirme o ajuste para atualizar o reenquadramento, a miniatura e o PNG. O ajust
 
 **Apresentar** começa na cena localizada por último ou na primeira do roteiro. No painel **Cenas**, use o botão de reprodução da linha para começar diretamente naquela cena. Avance e volte pelas setas ou por **Page Down** e **Page Up**. O índice permite saltar pelo título.
 
-O quadro enquadra a região inteira para a tela atual, sem animar a troca. Arraste ou ajuste o zoom para explorar sem sair do roteiro. **Voltar à cena atual** ou **0** reenquadra a região. **Esc** retorna à vista e à seleção que estavam no editor. Quadros sem cenas continuam disponíveis para apresentação livre.
+O quadro enquadra a região inteira para a tela atual, sem animar a troca. Arraste com a mão ou ajuste o zoom para explorar sem sair do roteiro. **Voltar à cena atual** ou **0** reenquadra a região. Saia com **Esc** ou **Sair da apresentação** para retornar à vista e à seleção que estavam no editor. Quadros sem cenas continuam disponíveis para apresentação livre.
 
 Durante a apresentação, clique em **Apontador laser** ou pressione **L** para indicar algo com o mouse ou a caneta. O ponto e seu rastro somem sozinhos. Com a preferência de movimento reduzido, só aparece um ponto fixo, sem rastro ou transição. O laser não altera o quadro, o histórico, as miniaturas ou os arquivos exportados. Enquanto ele está ativo, use o botão do meio para arrastar a vista, a roda para ajustar o zoom ou as setas para mudar de cena.
+
+### Anotar durante a apresentação
+
+Use a **Caneta da apresentação** (**P**) para riscar sobre o quadro. Ela usa o estilo atual do estojo e aceita os favoritos **1**, **2** e **3**. Os traços acompanham o quadro ao mudar de cena, mover ou fazer zoom. A **Borracha da apresentação** (**E**) apaga só traços desta sessão. **Ctrl+Z** desfaz a última ação local, inclusive a limpeza de todas as anotações da sessão. Use a mão (**H**) para voltar a navegar com o botão principal.
+
+Se ainda houver traços ao sair, escolha **Incorporar ao quadro**, **Descartar** ou **Voltar à apresentação**. Para guardar apenas alguns traços, volte e apague os demais. A incorporação é um único passo de desfazer no editor e mantém o estilo e a posição de cada traço. Sem incorporar, as anotações ficam fora do arquivo, do histórico do quadro e das exportações. O laser nunca é incorporado.
 
 ### Exportar ou copiar uma imagem
 
@@ -114,6 +120,8 @@ Se o aplicativo fechar inesperadamente, abra a mesma biblioteca. Em **Rascunhos 
 | Salvar / exportar cópia | Ctrl+S / Ctrl+Shift+S |
 | Enquadrar os objetos / ajustar zoom | 0 / + e − |
 | Ligar ou desligar o apontador na apresentação | L |
+| Caneta / borracha / mão na apresentação | P / E / H |
+| Desfazer uma ação nas anotações da sessão | Ctrl+Z |
 | Sair da apresentação | Esc |
 
 Para reutilizar conteúdo em outra aula, copie a seleção, abra a aula de destino e posicione o cursor sobre o quadro antes de colar. As imagens acompanham a cópia e ficam incorporadas ao arquivo da aula de destino. Ao copiar os membros de um grupo, eles são colados juntos em um novo grupo, independente do original. Uma seta só acompanha a cópia se suas duas formas forem copiadas, mesmo que você não selecione a seta separadamente. **Ctrl+D** duplica a seleção no mesmo quadro, e **Ctrl+Z** remove essa duplicata em uma única ação. Se o sistema bloquear o recorte, os originais permanecem no quadro. Use **Ctrl+Alt+V** para colar a cópia local em outra aula aberta na mesma janela.
