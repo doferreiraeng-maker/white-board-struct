@@ -108,8 +108,8 @@ export function BoardScenesPanel({ board, selectedSceneId, onClose, onCapture, o
   onRemove(scene: BoardScene): void;
 }) {
   const scenes = board.scenes ?? [];
-  const { items, assets, grid } = board;
-  const draw = useMemo(() => createSceneThumbnailRenderer({ items, assets, grid }), [items, assets, grid]);
+  const { items, assets, grid, background } = board;
+  const draw = useMemo(() => createSceneThumbnailRenderer({ items, assets, grid, background }), [items, assets, grid, background]);
   const panel = useRef<HTMLElement>(null);
   const visible = useVisiblePreviews(panel, board.scenes);
   const capture = useRef<HTMLButtonElement>(null);

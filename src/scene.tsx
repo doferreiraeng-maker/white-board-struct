@@ -6,6 +6,8 @@ import { scenePreviewFrame } from './png-size';
 import type { PngFrame } from './png-size';
 import { paintOrder } from './stacking';
 import { boardFontFamily, captionFont, captionLayout, captionSlant, captionWeight, prepareBoardFonts } from './text-box';
+import { appearance, visiblePitch } from './background';
+import type { Background } from './background';
 
 export const boardPaper = '#fefefd';
 export const boardGrid = { size: 24, center: 0, radius: 1, color: '#d5d7de' };
@@ -335,7 +337,7 @@ function paintedBounds(item: Item, lines: ReturnType<typeof edges>): Bounds | un
 }
 
 type RasterScope = { selection: ReadonlySet<string> } | { clip: Bounds };
-type RasterBoard = Pick<Board, 'items' | 'assets' | 'grid'>;
+type RasterBoard = Pick<Board, 'items' | 'assets' | 'grid' | 'background'>;
 function rasterizer(board: RasterBoard, reuseBounds = false) {
   const lines = edges(board);
   const boxes = reuseBounds ? new Map<Item, Bounds>() : undefined;
@@ -362,7 +364,7 @@ function rasterizer(board: RasterBoard, reuseBounds = false) {
       bottom = Math.max(bottom, b.y + b.h);
     }
     const box = clip ?? (Number.isFinite(left) ? { x: left, y: top, w: right - left, h: bottom - top } : undefined);
-    return { items: visible, lines, box, clip, assets: board.assets, grid: board.grid };
+    return { items: visible, lines, box, clip, assets: board.assets, grid: board.grid, background: appearance(board) };
   };
 }
 
@@ -450,28 +452,35 @@ async function paintScene(ctx: CanvasRenderingContext2D, scene: RasterScene) {
   }
 }
 
-function paintPaper(ctx: CanvasRenderingContext2D, frame: PngFrame, grid: boolean) {
-  ctx.fillStyle = boardPaper;
+function paintPaper(ctx: CanvasRenderingContext2D, frame: PngFrame, background: Background) {
+  ctx.fillStyle = background.color;
   ctx.fillRect(0, 0, frame.width, frame.height);
-  if (!grid) return;
+  if (background.style === 'plain') return;
 
   const tile = document.createElement('canvas');
-  tile.width = tile.height = boardGrid.size;
+  tile.width = tile.height = 64;
   const dot = tile.getContext('2d');
   if (!dot) return;
-  dot.fillStyle = boardGrid.color;
+  const pitch = visiblePitch(background.step, frame.scale), factor = 64 / pitch;
+  dot.fillStyle = dot.strokeStyle = '#9299a8';
+  dot.lineWidth = factor;
   dot.beginPath();
-  for (const x of [0, boardGrid.size]) for (const y of [0, boardGrid.size]) {
-    dot.moveTo(x + boardGrid.radius, y);
-    dot.arc(x, y, boardGrid.radius, 0, Math.PI * 2);
+  if (background.style === 'dotted') {
+    for (const x of [0, 64]) for (const y of [0, 64]) {
+      dot.moveTo(x + factor, y); dot.arc(x, y, factor, 0, Math.PI * 2);
+    }
+    dot.fill();
+  } else {
+    dot.moveTo(0, 0); dot.lineTo(64, 0); dot.moveTo(0, 64); dot.lineTo(64, 64);
+    if (background.style === 'squared') {
+      dot.moveTo(0, 0); dot.lineTo(0, 64); dot.moveTo(64, 0); dot.lineTo(64, 64);
+    }
+    dot.stroke();
   }
-  dot.fill();
   const pattern = ctx.createPattern(tile, 'repeat');
   if (!pattern) return;
   // Keep dots readable if a very large board has been reduced to fit the bitmap.
-  let pitch = boardGrid.size * frame.scale;
-  while (pitch < 13) pitch *= 2;
-  pattern.setTransform({ a: pitch / boardGrid.size, d: pitch / boardGrid.size,
+  pattern.setTransform({ a: pitch / 64, d: pitch / 64,
     e: (-frame.x * frame.scale) % pitch, f: (-frame.y * frame.scale) % pitch });
   ctx.fillStyle = pattern;
   ctx.fillRect(0, 0, frame.width, frame.height);
@@ -484,7 +493,7 @@ export async function renderPng(scene: RasterScene, frame: PngFrame, background:
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Não foi possível alocar a imagem.');
   try {
-    if (background === 'board') paintPaper(ctx, frame, scene.grid);
+    if (background === 'board') paintPaper(ctx, frame, scene.background);
     ctx.setTransform(frame.scale, 0, 0, frame.scale, -frame.x * frame.scale, -frame.y * frame.scale);
     if (scene.clip) {
       // Padding is background only, even for strokes and images that cross a scene edge.
@@ -525,16 +534,15 @@ export function createSceneThumbnailRenderer(board: RasterBoard) {
 export async function thumbnail(board: Board): Promise<string | undefined> {
   await prepareBoardFonts();
   const scene = rasterScene(board);
-  const b = scene.box;
-  if (!b) return;
+  const b = scene.box ?? { x: 0, y: 0, w: 320, h: 160 };
   const canvas = document.createElement('canvas');
   canvas.width = 384;
   canvas.height = 192;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, 384, 192);
   const k = Math.min(345 / Math.max(1, b.w), 155 / Math.max(1, b.h), 2);
+  paintPaper(ctx, { x: b.x + b.w / 2 - 192 / k, y: b.y + b.h / 2 - 96 / k,
+    width: 384, height: 192, scale: k }, scene.background);
   ctx.translate(192, 96);
   ctx.scale(k, k);
   ctx.translate(-b.x - b.w / 2, -b.y - b.h / 2);

@@ -1,4 +1,5 @@
 import type { Board, Item } from './model';
+import { appearance } from './background.ts';
 
 const MAX_UNDO = 80;
 
@@ -46,6 +47,8 @@ function sameContent(a: Board, b: Board): boolean {
   if (a === b) return true;
   if (a.id !== b.id || a.title !== b.title || a.created !== b.created || a.grid !== b.grid)
     return false;
+  const aa = appearance(a), bb = appearance(b);
+  if (aa.style !== bb.style || aa.color !== bb.color || aa.step !== bb.step || !!a.snap !== !!b.snap) return false;
   if (a.scenes !== b.scenes && !sameScenes(a.scenes ?? [], b.scenes ?? [])) return false;
   if (a.items.length !== b.items.length) return false;
   if (a.items !== b.items && !a.items.every((item, n) => sameItem(item, b.items[n])))

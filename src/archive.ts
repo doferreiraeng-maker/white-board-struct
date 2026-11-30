@@ -5,6 +5,7 @@ import type { Asset, Board, BoardDocument, BoardScene, Camera, Item, MindMapTopi
 import { isSceneRect, MAX_SCENE_TITLE } from './board-scenes.ts';
 import { hasInkPressure } from './ink-pressure.ts';
 import { hasTextBoxStyle, textBoxMaxLength, textBoxMaxWidth, textBoxMinWidth } from './text-box.ts';
+import { validBackground } from './background.ts';
 
 export const EXT = '.wbs';
 export const MAX_ARCHIVE = 128 * 1024 * 1024;
@@ -177,14 +178,16 @@ export function checkImageCapacity(board: Board, additionalBytes = 0) {
   return ids;
 }
 function writeManifest(board: Board, camera: Camera, assets: Record<string, string>) {
-  const { id, title, created, grid, items, scenes } = board;
+  const { id, title, created, grid, items, scenes, background, snap } = board;
+  if (background !== undefined && (!validBackground(background) || grid !== (background.style !== 'plain'))) throw broken();
+  if (snap !== undefined && typeof snap !== 'boolean') throw broken();
   const maps = items.filter((item) => item.kind === 'mind-map');
   if (!maps.every(isItem)) throw broken();
   const captions = items.filter(item => item.kind === 'text');
   if (!captions.every(isItem)) throw broken();
   if (scenes && !validScenes(scenes)) throw broken();
   const hasScenes = !!scenes?.length;
-  const version = captions.some(hasTextBoxStyle) ? 6
+  const version = background !== undefined || snap !== undefined ? 7 : captions.some(hasTextBoxStyle) ? 6
     : items.some(item => item.kind === 'ink' && hasInkPressure(item.points)) ? 5
     : items.some(item => item.kind === 'ink' && (item.opacity !== undefined || item.tip !== undefined)) ? 4
     : hasScenes ? 3 : maps.length ? 2 : 1;
@@ -192,7 +195,8 @@ function writeManifest(board: Board, camera: Camera, assets: Record<string, stri
     JSON.stringify({
       format: FORMAT,
       version,
-      board: { id, title, created, grid, items, assets, ...(hasScenes ? { scenes } : {}) },
+      board: { id, title, created, grid, items, assets, ...(hasScenes ? { scenes } : {}),
+        ...(background !== undefined ? { background } : {}), ...(snap !== undefined ? { snap } : {}) },
       camera,
     }),
   );
@@ -255,15 +259,17 @@ function readManifest(raw: Uint8Array) {
   if (!object(manifest) || manifest.format !== FORMAT) throw broken();
   const version = manifest.version;
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) throw broken();
-  if (version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6)
+  if (version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7)
     return normalizeManifest(manifest, version);
   throw new Error(`O formato .wbs v${version} precisa de uma versão mais recente do WhiteboardStruct.`);
 }
 
-function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2 | 3 | 4 | 5 | 6) {
+function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2 | 3 | 4 | 5 | 6 | 7) {
   const b = manifest.board;
   if (!object(b)) throw broken();
   const grid = b.grid === undefined ? defaultGrid : b.grid;
+  if (b.background !== undefined && (version < 7 || !validBackground(b.background) || grid !== (b.background.style !== 'plain'))) throw broken();
+  if (b.snap !== undefined && (version < 7 || typeof b.snap !== 'boolean')) throw broken();
   const media = b.assets === undefined ? {} : b.assets;
   const camera = manifest.camera === undefined ? { ...initialCamera } : manifest.camera;
   const scenes = version === 3 || (version >= 4 && b.scenes !== undefined) ? b.scenes : [];
@@ -289,6 +295,8 @@ function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2 | 3
   const shapes = new Set(items.filter((i) => i.kind === 'shape').map((i) => i.id));
   if (items.some((i) => i.kind === 'edge' && (!shapes.has(i.from) || !shapes.has(i.to)))) throw broken();
   return { board: { id: b.id, title: b.title, created: b.created, grid, items,
+    ...(b.background !== undefined ? { background: b.background as NonNullable<Board['background']> } : {}),
+    ...(b.snap !== undefined ? { snap: b.snap as boolean } : {}),
     ...(scenes.length ? { scenes } : {}) }, camera, media };
 }
 

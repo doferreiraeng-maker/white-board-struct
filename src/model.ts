@@ -4,6 +4,7 @@ import { pressurePath, pressureProfile } from './ink-pressure.ts';
 import type { InkSample, PressurePoint } from './ink-pressure.ts';
 import { captionLayout, textWidth } from './text-box.ts';
 import type { TextBoxStyle } from './text-box.ts';
+import type { Background } from './background.ts';
 export type Point = { x: number; y: number };
 export type Camera = Point & { zoom: number };
 export type Bounds = Point & { w: number; h: number };
@@ -57,6 +58,8 @@ export type Board = {
   id: string;
   created: string;
   grid: boolean;
+  background?: Background;
+  snap?: boolean;
   items: Item[];
   assets: Record<string, Asset>;
   scenes?: BoardScene[];

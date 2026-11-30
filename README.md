@@ -11,7 +11,20 @@ As setas continuam vinculadas às formas. Uma ação de desfazer restaura o arra
 **Encaixe** é opcional: durante o arraste mostra bordas, centros e grade em guias
 temporárias, sem acrescentar objetos ao arquivo. A tolerância é de seis pixels de
 tela, convertida pelo zoom; **Alt** suspende o encaixe durante o gesto. A grade usa
-passo de 24 unidades do quadro, independentemente da câmera.
+passo do fundo (24 unidades por padrão), independentemente da câmera.
+
+### Fundos do quadro
+
+No botão **Fundo do quadro**, escolha liso, pautado, pontilhado ou quadriculado,
+cor da superfície e passo de 4 a 512 unidades do documento. A amostra permite
+conferir antes de aplicar; Cancelar conserva o fundo atual. Fundo e preferência
+de encaixe são salvos no `.wbs` v7, inclusive nas miniaturas e na exportação PNG
+com fundo do quadro. Os leitores antigos precisam ser atualizados para abrir v7.
+
+Arquivos antigos com grade desligada continuam lisos; os demais conservam os
+pontos e o passo padrão. O padrão acompanha a origem em coordenadas negativas.
+Em zoom afastado, linhas secundárias podem ficar ocultas para reduzir a densidade;
+o encaixe continua usando o passo lógico escolhido, inclusive no fundo liso.
 
 Quadro branco infinito do OpenStruct para aulas, reuniões e apresentações. O editor e os arquivos funcionam localmente. O aplicativo usa React, TypeScript, Vite e Tauri 2.
 
@@ -169,7 +182,7 @@ Quadros sem mapas, cenas ou estilos novos continuam no formato **v1**, usado pel
 | Entrada do ZIP | Contrato |
 | --- | --- |
 | `card.json` | Primeiro registro, gravado sem compressão. Contém `title`, `count` e uma `preview` opcional em data URL. A biblioteca lê no máximo os primeiros 64 KiB. Um cartão ausente ou ilegível permite listar a aula pelo nome do arquivo. |
-| `board.json` | JSON UTF-8 com `format` igual a `WhiteboardStruct`, `version` de `1` a `6`, `board` e `camera`. O quadro contém `id`, `title`, `created`, `grid`, `items` em ordem de desenho e `assets`, que associa cada ID de mídia ao tipo MIME. |
+| `board.json` | JSON UTF-8 com `format` igual a `WhiteboardStruct`, `version` de `1` a `7`, `board` e `camera`. O quadro contém `id`, `title`, `created`, `grid`, `items` em ordem de desenho e `assets`, que associa cada ID de mídia ao tipo MIME. Em v7, `background` opcional guarda `style`, `color` e `step`, e `snap` opcional guarda o encaixe. |
 | `assets/<id>.<ext>` | Uma entrada por mídia usada. Dois objetos de imagem podem referenciar os mesmos bytes pelo campo `asset`. As extensões são `png`, `jpg`, `webp` e `gif`. |
 
 O leitor v1 aceita a ausência da grade (ligada), da câmera (centro em 0, 0 e zoom de 100%) e do catálogo de mídias (vazio). Uma referência de imagem exige a mídia correspondente. Arestas guardam os IDs das duas formas em `from` e `to`. IDs repetidos, relações sem destino ou valores inválidos impedem a abertura.

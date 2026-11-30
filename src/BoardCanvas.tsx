@@ -9,7 +9,9 @@ import { moveItems, protectedIds, unlockedIds, withGroups } from './groups';
 import { arrangementUnits, snapMove } from './arrange';
 import type { Guide } from './arrange';
 import { checkImageCapacity } from './archive';
-import { boardGrid, boardPaper, imageAsset, InkPaths, Scene } from './scene';
+import { imageAsset, InkPaths, Scene } from './scene';
+import { appearance, patternOrigin } from './background';
+import { BoardBackground } from './BoardBackground';
 import { SceneFrameOutline } from './SceneFrameControls';
 import { branchMaps, descendants, graftBranch, moveBranch } from './map-branches';
 import type { Placement } from './map-branches';
@@ -992,9 +994,7 @@ export function BoardCanvas(p: Props) {
   const z = p.camera.zoom,
     tx = view.w / 2 - p.camera.x * z,
     ty = view.h / 2 - p.camera.y * z;
-  let spacing = boardGrid.size * z;
-  while (spacing < 13) spacing *= 2;
-  while (spacing > 36) spacing /= 2;
+  const background = appearance(shown), pattern = patternOrigin(p.camera, view.w, view.h, background.step);
   const line = edit?.item;
   const captionGrip = !source && selected?.kind === 'text' && !selected.locked && (p.tool === 'select' || p.tool === 'text')
     ? captionLayout(selected) : undefined;
@@ -1005,7 +1005,7 @@ export function BoardCanvas(p: Props) {
   return (
     <div
       ref={host}
-      style={{ backgroundColor: boardPaper }}
+      style={{ backgroundColor: background.color }}
       className={'board-surface cursor-' + cursor}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) e.preventDefault();
@@ -1073,24 +1073,7 @@ export function BoardCanvas(p: Props) {
           }
         }}
       >
-        {shown.grid && (
-          <>
-            <defs>
-              <pattern
-                id="dots"
-                x={tx % spacing}
-                y={ty % spacing}
-                width={spacing}
-                height={spacing}
-                patternUnits="userSpaceOnUse"
-              >
-                {[0, spacing].flatMap(x => [0, spacing].map(y =>
-                  <circle key={`${x}:${y}`} cx={x} cy={y} r={boardGrid.radius} fill={boardGrid.color} />))}
-              </pattern>
-            </defs>
-            <rect width="100%" height="100%" fill="url(#dots)" />
-          </>
-        )}
+        <BoardBackground background={background} pitch={pattern.pitch} x={pattern.x} y={pattern.y} />
         <g transform={`translate(${tx} ${ty}) scale(${z})`}>
           <g data-snap-guides="" pointerEvents="none" aria-hidden="true">
             {guides.map(guide => <line key={guide.axis} data-snap-source={guide.source}

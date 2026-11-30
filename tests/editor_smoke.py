@@ -15,6 +15,7 @@ from playwright.sync_api import expect, sync_playwright
 from clipboard_smoke import check_multiselect_clipboard, check_selection_clipboard
 from selection_smoke import check_area_selection
 from arrange_smoke import check_arrangement
+from background_smoke import check_background
 from groups_smoke import check_groups_and_locks, check_locked_map
 from stacking_smoke import check_stacking
 from outline_smoke import check_outline
@@ -425,7 +426,7 @@ def check_legacy_board(browser, url, output):
             page.get_by_label("Abrir arquivo de quadro").set_input_files(str(transferred))
             expect(page.get_by_label("Título do quadro")).to_have_value(revised)
             expect(page.locator('[data-kind="image"] image')).to_have_count(2)
-            expect(page.get_by_label("Ativar ou desativar grade")).to_have_attribute("aria-pressed", "false")
+            expect(page.get_by_label("Fundo do quadro", exact=True)).to_have_attribute("aria-pressed", "false")
             expect(page.get_by_label("Restaurar zoom de 100%")).to_have_text("125%")
             button(page, "Salvar").click()
             expect(page.get_by_text("Salvo na pasta", exact=True)).to_be_visible()
@@ -490,6 +491,7 @@ def main():
             check_multiselect_clipboard(browser, url, Path(tmp))
             check_area_selection(browser, url)
             check_arrangement(browser, url)
+            check_background(browser, url, Path(tmp))
             check_groups_and_locks(browser, url)
             check_stacking(browser, url)
             check_locked_map(browser, url)
