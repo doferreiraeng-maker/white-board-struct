@@ -1030,7 +1030,7 @@ export function BoardCanvas(p: Props) {
       g.item = !dx || w === i.w ? i : { ...i, w };
     } else if (dx === 0 && dy === 0) g.item = i;
     else {
-      const width = i.kind === 'equation' ? Math.max(i.w * 8 / i.size,Math.min(i.w * 512 / i.size,i.w+dx)) : Math.max(20, i.w + dx);
+      const width = i.kind === 'equation' ? Math.max(i.w * 8 / i.size,Math.min(i.w * Math.min(512/i.size,20000/i.w,20000/i.h),i.w+dx)) : Math.max(20, i.w + dx);
       const height = i.kind === 'image' || i.kind === 'equation'
         ? (width === i.w ? i.h : (i.h * width) / i.w)
         : Math.max(20, i.h + dy);
