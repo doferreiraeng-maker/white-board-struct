@@ -1,5 +1,18 @@
 # WhiteboardStruct
 
+### Recortar, girar e descrever imagens
+
+Selecione uma imagem e use **Editar imagem**, Enter ou duplo clique. Arraste os
+cantos sobre o original ou informe o recorte em porcentagem. A prévia mostra o
+giro em quartos de volta. **Aplicar imagem** confirma uma edição no histórico;
+Cancelar conserva a imagem anterior. **Restaurar imagem original** remove recorte
+e giro, mantendo o arquivo incorporado. Os ajustes mantêm o centro da imagem.
+
+O texto alternativo é editável no mesmo painel. Recorte e giro aparecem no quadro,
+na seleção, nas miniaturas e no PNG. O `.wbs` v10 grava somente os ajustes e preserva
+os bytes originais. Duplicações no mesmo quadro compartilham uma mídia, mas têm
+recortes, giros e descrições independentes. Arquivos v1–v9 permanecem aceitos.
+
 ### Equações editáveis
 
 Use **Equação** (Q), clique no quadro e edite a fonte LaTeX. Fração, Raiz e
@@ -233,7 +246,7 @@ Quadros sem mapas, cenas ou estilos novos continuam no formato **v1**, usado pel
 | Entrada do ZIP | Contrato |
 | --- | --- |
 | `card.json` | Primeiro registro, gravado sem compressão. Contém `title`, `count` e uma `preview` opcional em data URL. A biblioteca lê no máximo os primeiros 64 KiB. Um cartão ausente ou ilegível permite listar a aula pelo nome do arquivo. |
-| `board.json` | JSON UTF-8 com `format` igual a `WhiteboardStruct`, `version` de `1` a `9`, `board` e `camera`. O quadro contém `id`, `title`, `created`, `grid`, `items` em ordem de desenho e `assets`, que associa cada ID de mídia ao tipo MIME. A partir de v7, `background` opcional guarda `style`, `color` e `step`, e `snap` opcional guarda o encaixe. Em v9, equações guardam fonte LaTeX, tamanho, cor e dimensões. |
+| `board.json` | JSON UTF-8 com `format` igual a `WhiteboardStruct`, `version` de `1` a `10`, `board` e `camera`. O quadro contém `id`, `title`, `created`, `grid`, `items` em ordem de desenho e `assets`, que associa cada ID de mídia ao tipo MIME. A partir de v7, `background` opcional guarda `style`, `color` e `step`, e `snap` opcional guarda o encaixe. Em v9, equações guardam fonte LaTeX, tamanho, cor e dimensões. Em v10, imagens podem guardar `crop` normalizado e `turn` em quartos de volta. |
 | `assets/<id>.<ext>` | Uma entrada por mídia usada. Dois objetos de imagem podem referenciar os mesmos bytes pelo campo `asset`. As extensões são `png`, `jpg`, `webp` e `gif`. |
 
 O leitor v1 aceita a ausência da grade (ligada), da câmera (centro em 0, 0 e zoom de 100%) e do catálogo de mídias (vazio). Uma referência de imagem exige a mídia correspondente. Arestas guardam os IDs das duas formas em `from` e `to`. IDs repetidos, relações sem destino ou valores inválidos impedem a abertura.

@@ -8,6 +8,8 @@ from png_smoke import open_export
 def check_equations(browser,url,output):
     with browser.new_context(viewport={'width':1280,'height':950}) as context:
         page=open_selection_board(context,url,1);errors=[]
+        external=[]
+        context.route('https://**/*',lambda route:(external.append(route.request.url),route.abort()))
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.get_by_role('button',name='Equação',exact=True).click()
         page.get_by_test_id('canvas').click(position={'x':500,'y':400})
@@ -19,6 +21,13 @@ def check_equations(browser,url,output):
         dialog.get_by_role('button',name='Aplicar equação').click()
         equation=page.locator('[data-kind=equation]')
         expect(equation.locator('[data-equation-ready]')).to_have_attribute('data-equation-ready','true')
+        grip=page.get_by_test_id('canvas').locator('[data-resize]').bounding_box()
+        start=(grip['x']+grip['width']/2,grip['y']+grip['height']/2)
+        before=equation.locator('image').bounding_box()
+        page.mouse.move(*start);page.mouse.down();page.mouse.move(start[0]+32,start[1],steps=6);page.mouse.up()
+        after=equation.locator('image').bounding_box()
+        assert abs(before['width']/before['height']-after['width']/after['height'])<.01
+        assert after['width']>before['width']
         equation.dblclick()
         field.fill(r'\frac{x}{')
         expect(dialog.get_by_role('alert')).to_be_visible()
@@ -53,4 +62,5 @@ def check_equations(browser,url,output):
         other.locator('[data-kind=equation]').click();other.keyboard.press('Control+d')
         expect(other.locator('[data-kind=equation]')).to_have_count(2)
         other.screenshot(path=str(output/'equacao-qa.png'))
+        assert not external,external
         assert not errors,errors

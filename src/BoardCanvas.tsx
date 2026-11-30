@@ -74,6 +74,7 @@ type Props = {
   noteStyle: Pick<Note, 'paper' | 'size'>;
   drawWithFinger: boolean;
   onEquation(at: Point, equation?: Equation): void;
+  onPicture(picture:Picture):void;
 
   ruler: Ruler | null;
   onRuler(ruler: Ruler): void;
@@ -492,6 +493,7 @@ export function BoardCanvas(p: Props) {
     edit() {
       const i = p.current().items.find((i) => i.id === primary);
       if (i?.kind === 'equation' && !i.locked) p.onEquation(i,i);
+      if(i?.kind==='image'&&!i.locked)p.onPicture(i);
       if ((i?.kind === 'text' || i?.kind === 'note' || i?.kind === 'shape') && !i.locked) begin(i);
     },
     duplicate: clipboard.duplicate,
@@ -1030,7 +1032,7 @@ export function BoardCanvas(p: Props) {
       g.item = !dx || w === i.w ? i : { ...i, w };
     } else if (dx === 0 && dy === 0) g.item = i;
     else {
-      const width = i.kind === 'equation' ? Math.max(i.w * 8 / i.size,Math.min(i.w * 512 / i.size,i.w+dx)) : Math.max(20, i.w + dx);
+      const width = i.kind === 'equation' ? Math.max(i.w * 8 / i.size,Math.min(i.w * Math.min(512/i.size,20000/i.w,20000/i.h),i.w+dx)) : Math.max(20, i.w + dx);
       const height = i.kind === 'image' || i.kind === 'equation'
         ? (width === i.w ? i.h : (i.h * width) / i.w)
         : Math.max(20, i.h + dy);
@@ -1157,6 +1159,7 @@ export function BoardCanvas(p: Props) {
             return;
           }
           if (i.kind === 'equation') p.onEquation(i,i);
+          if(i.kind==='image')p.onPicture(i);
           if (i.kind === 'text' || i.kind === 'shape' || i.kind === 'note') begin(i);
           if (i.kind === 'mind-map') {
             const topicId = hit?.closest('[data-topic]')?.getAttribute('data-topic') ?? i.rootId;

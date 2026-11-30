@@ -7,6 +7,7 @@ import { hasInkPressure } from './ink-pressure.ts';
 import { hasTextBoxStyle, textBoxMaxLength, textBoxMaxWidth, textBoxMinWidth } from './text-box.ts';
 import { validBackground } from './background.ts';
 import { equationMaxLength } from './equation.ts';
+import { validCrop, quarterTurn } from './picture.ts';
 import { noteMaxTextSize, noteMaxWidth, noteMinWidth, validNotePaper } from './notes.ts';
 
 export const EXT = '.wbs';
@@ -101,7 +102,8 @@ function isItem(v: unknown): v is Item {
       color(v.color) &&
       string(v.label, 2000)
     );
-  return v.kind === 'image' && id(v.asset) && string(v.alt, 1024);
+  return v.kind === 'image' && id(v.asset) && string(v.alt, 1024) &&
+    (v.crop===undefined || validCrop(v.crop)) && (v.turn===undefined || quarterTurn(v.turn));
 }
 function validObjectIds(items: Item[]): boolean {
   const ids = new Set<string>();
@@ -204,7 +206,9 @@ function writeManifest(board: Board, camera: Camera, assets: Record<string, stri
   if (!notes.every(isItem) || (notes.length && !validObjectIds(items))) throw broken();
   if (scenes && !validScenes(scenes)) throw broken();
   const hasScenes = !!scenes?.length;
-  const version = equations.length ? 9 : notes.length ? 8
+  const transformed=items.filter(item=>item.kind==='image' && (item.crop!==undefined || item.turn!==undefined));
+  if(!transformed.every(isItem))throw broken();
+  const version = transformed.length ? 10 : equations.length ? 9 : notes.length ? 8
     : background !== undefined || snap !== undefined ? 7 : captions.some(hasTextBoxStyle) ? 6
     : items.some(item => item.kind === 'ink' && hasInkPressure(item.points)) ? 5
     : items.some(item => item.kind === 'ink' && (item.opacity !== undefined || item.tip !== undefined)) ? 4
@@ -277,7 +281,7 @@ function readManifest(raw: Uint8Array) {
   if (!object(manifest) || manifest.format !== FORMAT) throw broken();
   const version = manifest.version;
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) throw broken();
-  if (version <= 9)
+  if (version <= 10)
     return normalizeManifest(manifest, version);
   throw new Error(`O formato .wbs v${version} precisa de uma versão mais recente do WhiteboardStruct.`);
 }
@@ -311,6 +315,7 @@ function normalizeManifest(manifest: Record<string, unknown>, version: number) {
   if (version < 6 && items.some(item => item.kind === 'text' && hasTextBoxStyle(item))) throw broken();
   if (version < 8 && items.some(item => item.kind === 'note')) throw broken();
   if (version < 9 && items.some(item => item.kind === 'equation')) throw broken();
+  if(version<10 && items.some(item=>item.kind==='image' && (item.crop!==undefined || item.turn!==undefined)))throw broken();
   if (!validObjectIds(items)) throw broken();
   const shapes = new Set(items.filter((i) => i.kind === 'shape').map((i) => i.id));
   if (items.some((i) => i.kind === 'edge' && (!shapes.has(i.from) || !shapes.has(i.to)))) throw broken();

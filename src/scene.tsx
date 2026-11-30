@@ -12,6 +12,8 @@ import { appearance, visiblePitch } from './background';
 import type { Background } from './background';
 import { renderEquation } from './equation';
 import type { Equation } from './model';
+import { PictureGraphic } from './PictureGraphic';
+import { pictureFrame } from './picture';
 
 function EquationGraphic({ equation }: { equation: Equation }) {
   const [url,setUrl]=useState<string>(),[error,setError]=useState(false);
@@ -230,7 +232,10 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive, edit
   if (i.kind === 'ink') {
     child = <InkPaths ink={i} />;
   } else if (i.kind === 'image') {
-    child = <image href={url} width={i.w} height={i.h} preserveAspectRatio="none" aria-label={i.alt} />;
+    return <svg data-item={i.id} data-kind="image" data-group={i.group} data-locked={i.locked || undefined}
+      transform={`translate(${i.x} ${i.y})`} width={i.w} height={i.h} overflow="hidden" role="presentation">
+      <PictureGraphic picture={i} url={url} />
+    </svg>;
   } else if (i.kind === 'equation') {
     child = <EquationGraphic equation={i} />;
   } else if (i.kind === 'note') {
@@ -519,7 +524,12 @@ async function paintScene(ctx: CanvasRenderingContext2D, scene: RasterScene) {
         image = await loadImage(scene.assets[i.asset]);
         images.set(i.asset, image);
       }
-      ctx.drawImage(image, 0, 0, i.w, i.h);
+      const {turn,crop,width,height}=pictureFrame(i);
+      if(turn===1){ctx.translate(i.w,0);ctx.rotate(Math.PI/2);}
+      else if(turn===2){ctx.translate(i.w,i.h);ctx.rotate(Math.PI);}
+      else if(turn===3){ctx.translate(0,i.h);ctx.rotate(3*Math.PI/2);}
+      ctx.drawImage(image,crop.x*image.naturalWidth,crop.y*image.naturalHeight,
+        crop.w*image.naturalWidth,crop.h*image.naturalHeight,0,0,width,height);
     } else {
       drawMindMap(ctx, i);
     }
