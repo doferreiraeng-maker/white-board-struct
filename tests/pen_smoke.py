@@ -161,12 +161,15 @@ def check_palm_and_eraser(browser, url):
         send("move", 8201, 560, 550, device="touch")
         send("move", 8203, 900, 550, device="touch")
         send("move", 8202, 430, 260, force=.9, coalesced=[(321, 299, .46), (430, 260, .9)])
+        page.wait_for_function("document.querySelector('[data-pressure-outline]')?.getBBox().height > 40")
+        outline = ink.locator("[data-pressure-outline]")
+        shape = outline.get_attribute("d")
         send("up", 8202, 430, 260)
         send("move", 8203, 950, 560, device="touch")
         expect(ink).to_have_count(1)
         expect(world).to_have_attribute("transform", original)
         assert page.evaluate("penTestCaptures") == [8201, 8202]
-        assert ink.locator("[data-pressure-outline]").bounding_box()["height"] > 40
+        expect(outline).to_have_attribute("d", shape)
         send("up", 8201, 560, 550, device="touch")
         send("up", 8203, 950, 560, device="touch")
 
