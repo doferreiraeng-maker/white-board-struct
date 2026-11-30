@@ -1,7 +1,8 @@
-import type { Bounds, Caption } from './model.ts';
+import type { Bounds } from './model.ts';
 
 export type TextAlignment = 'left' | 'center' | 'right';
 export type TextBoxStyle = { width?: number; align?: TextAlignment; bold?: boolean; italic?: boolean };
+export type CaptionContent = TextBoxStyle & { text: string; size: number };
 
 export const textBoxMinWidth = 48;
 export const textBoxMaxWidth = 20000;
@@ -10,7 +11,7 @@ export const textBoxMaxLength = 20000;
 export const boardFontFamily = 'Barlow, sans-serif';
 export const captionWeight = (i: TextBoxStyle) => i.bold ? 700 : 500;
 export const captionSlant = (i: TextBoxStyle) => i.italic ? 'italic' : 'normal';
-export const captionFont = (i: Caption) => `${captionSlant(i)} ${captionWeight(i)} ${i.size}px ${boardFontFamily}`;
+export const captionFont = (i: CaptionContent) => `${captionSlant(i)} ${captionWeight(i)} ${i.size}px ${boardFontFamily}`;
 
 export function hasTextBoxStyle(i: TextBoxStyle) {
   return i.width !== undefined || i.align !== undefined || i.bold !== undefined || i.italic !== undefined;
@@ -83,9 +84,9 @@ type CaptionLayout = {
   lines: { text: string; x: number; y: number }[];
 };
 // Captions are immutable, including while resizing. Reuse the metrics in the view, selection and PNG.
-const layouts = new WeakMap<Caption, CaptionLayout>();
+const layouts = new WeakMap<CaptionContent, CaptionLayout>();
 
-export function captionLayout(caption: Caption): CaptionLayout {
+export function captionLayout(caption: CaptionContent): CaptionLayout {
   const cached = layouts.get(caption);
   if (cached) return cached;
   const { size, align, width: fixedWidth } = caption;

@@ -38,6 +38,7 @@ import {
   ListOrdered,
   BookmarkPlus,
   LassoSelect,
+  StickyNote,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { DesktopOpen } from './DesktopOpen';
@@ -67,11 +68,13 @@ import type { OutlineRow } from './map-outline';
 import type { Brush, CanvasActions } from './BoardCanvas';
 import { TextBoxControls } from './TextBoxControls';
 import type { TextBoxStyle } from './text-box';
+import { NotePapers } from './NotePapers';
+import { noteDefaultSize } from './notes';
 import {
   appendMindMapTopic, colors, createMindMap, defaultMarkerOpacity, findDirectionalMindMapTopic, insertMindMapSibling,
   isMindMapDirection, MAX_MIND_MAP_LABEL, MAX_MIND_MAP_TOPICS, removeItems, renameMindMapTopic, uid,
 } from './model';
-import type { Board, BoardScene, Bounds, Camera, Ink, MindMap, Point, ShapeKind, Tool } from './model';
+import type { Board, BoardScene, Bounds, Camera, Ink, MindMap, Note, Point, ShapeKind, Tool } from './model';
 import { groupItems, groupOf, moveItems, setLocked, ungroupItems, unlockedIds, withGroups } from './groups';
 import { arrange, arrangeLabels, arrangementUnits } from './arrange';
 import type { ArrangeAction } from './arrange';
@@ -177,6 +180,7 @@ const tools: { id: Tool | 'image'; name: string; key: string; icon: LucideIcon }
   { id: 'marker', name: 'Marca-texto', key: 'M', icon: Highlighter },
   { id: 'eraser', name: 'Borracha', key: 'E', icon: Eraser },
   { id: 'text', name: 'Texto', key: 'T', icon: Type },
+  { id: 'note', name: 'Nota adesiva', key: 'N', icon: StickyNote },
   { id: 'shape', name: 'Fluxograma', key: 'F', icon: Network },
   { id: 'mind-map', name: 'Mapa mental', key: 'G', icon: GitFork },
   { id: 'image', name: 'Inserir imagem', key: 'I', icon: ImagePlus },
@@ -188,6 +192,7 @@ const hints: Record<Tool, string> = {
   marker: 'Arraste para destacar',
   eraser: 'Passe sobre um objeto para apagá-lo',
   text: 'Clique onde deseja escrever',
+  note: 'Clique para inserir uma nota e escrever',
   shape: 'Clique para posicionar a forma',
   connect: 'Selecione duas formas para conectá-las',
   'mind-map': 'Clique para posicionar o tema central',
@@ -227,6 +232,7 @@ export function Editor({
     [brush, setBrush] = useState<Brush>({
       color: colors[1][1], width: 4, size: 30, shape: 'process', markerOpacity: defaultMarkerOpacity, tip: 'none',
     });
+  const [noteStyle, setNoteStyle] = useState<Pick<Note, 'paper' | 'size'>>({ paper: 'yellow', size: noteDefaultSize });
   const [presets, setPresets] = useState<Preset[]>(readPresets),
     [presetsOpen, setPresetsOpen] = useState(false),
     [lastPresetId, setLastPresetId] = useState<string>();
@@ -365,6 +371,7 @@ export function Editor({
   const anyLocked = members.some((i) => i.locked);
   const editable = item && item.kind !== 'edge' && !item.locked ? item : undefined;
   const activeCaption = (tool === 'select' || tool === 'text') && editable?.kind === 'text' ? editable : undefined;
+  const activeNote = tool === 'select' && editable?.kind === 'note' ? editable : undefined;
   const wholeGroup = groupOf(board, selection);
   const canGroup = members.length >= 2 && !anyLocked && !wholeGroup;
   const canUngroup = members.some((i) => i.group) && !anyLocked;
@@ -463,7 +470,7 @@ export function Editor({
       const requested = visibleAncestor(restored, selectedTopic ?? restored.rootId);
       if (topicHadFocus) requestedTopicFocus.current = { mapId: restored.id, topicId: requested };
       selectItem(restored.id, requested);
-    } else selectItem(restored?.kind === 'text' ? restored.id : null);
+    } else selectItem(restored?.kind === 'text' || restored?.kind === 'note' ? restored.id : null);
   }
   function activate(next: Tool | 'image') {
     canvas.current?.finish();
@@ -1224,11 +1231,12 @@ export function Editor({
     ['pen', 'marker', 'text', 'shape', 'connect'].includes(tool) ||
     (tool === 'select' && item && 'color' in item && recolorable);
   const showPen = tool === 'pen' || tool === 'marker' || (tool === 'select' && editable?.kind === 'ink');
-  const showText = tool === 'text' || !!activeCaption;
-  const currentTextSize = activeCaption?.size ?? brush.size;
+  const showNote = tool === 'note' || !!activeNote;
+  const showText = tool === 'text' || !!activeCaption || showNote;
+  const currentTextSize = showNote ? activeNote?.size ?? noteStyle.size : activeCaption?.size ?? brush.size;
   const textSizes = [...new Set([18, 24, 30, 40, 56, 72, currentTextSize])].sort((a, b) => a - b);
   const selectionName = topic?.label ?? (
-    chosen.length < 2 ? 'Seleção' : wholeGroup ? `Grupo · ${chosen.length} objetos` : `${chosen.length} objetos`
+    item?.kind === 'note' ? 'Nota adesiva' : chosen.length < 2 ? 'Seleção' : wholeGroup ? `Grupo · ${chosen.length} objetos` : `${chosen.length} objetos`
   );
   const activeName = tool === 'connect' ? 'Conector' : tools.find((t) => t.id === tool)?.name;
   const annotationControls = present && <AnnotationControls tool={presentationTool}
@@ -1246,6 +1254,7 @@ export function Editor({
     }
   }
   function textSize(size: number) {
+    if (showNote) { formatNote({ size }); return; }
     setBrush((b) => ({ ...b, size }));
     formatCaption({ size });
   }
@@ -1258,6 +1267,12 @@ export function Editor({
     const next = { ...caption, ...style };
     for (const key of ['width', 'align', 'bold', 'italic'] as const) if (next[key] === undefined) delete next[key];
     change({ ...b, items: b.items.map(i => i === caption ? next : i) });
+  }
+  function formatNote(style: Partial<typeof noteStyle>) {
+    if (!activeNote) { setNoteStyle(previous => ({ ...previous, ...style })); return; }
+    canvas.current?.finish();
+    const b = current();
+    change({ ...b, items: b.items.map(i => i.id === activeNote.id && i.kind === 'note' && !i.locked ? { ...i, ...style } : i) });
   }
   return (
     <main className={'editor' + (present ? ' presenting' : '')}>
@@ -1401,6 +1416,7 @@ export function Editor({
           setTool={setTool}
           lasso={lasso}
           brush={brush}
+          noteStyle={noteStyle}
           drawWithFinger={drawWithFinger}
           snap={snap}
           selected={selection}
@@ -1463,9 +1479,9 @@ export function Editor({
                 </button>
               </div>
             </div>
-            {(showColor || chosen.length > 0 || presets.length > 0) && (
+            {(showColor || showNote || chosen.length > 0 || presets.length > 0) && (
               <div className="property-bar">
-                {(showColor || chosen.length > 0) && (
+                {(showColor || showNote || chosen.length > 0) && (
                   <div className="property-name" title={chosen.length > 0 ? selectionName : undefined}>
                     {chosen.length > 0 ? selectionName : activeName}
                   </div>
@@ -1602,6 +1618,8 @@ export function Editor({
                   </label>
                 )}
                 {activeCaption && <TextBoxControls caption={activeCaption} onChange={formatCaption} />}
+                {showNote && <NotePapers inserting={tool === 'note'} value={activeNote?.paper ?? noteStyle.paper}
+                  onChange={paper => formatNote({ paper })} />}
                 {tool === 'select' && editable?.kind === 'mind-map' && item?.kind === 'mind-map' && topic && (
                   <div className="shape-choices topic-choices" role="group" aria-label="Ações do tópico">
                     <button
@@ -1695,6 +1713,9 @@ export function Editor({
                         <PenLine size={16} />
                       </IconButton>
                     )}
+                    {activeNote && <IconButton label="Editar nota" title="Editar nota (Enter)" onClick={() => canvas.current?.edit()}>
+                      <PenLine size={16} />
+                    </IconButton>}
                     {members.length > 0 && (
                       <>
                         {wholeGroup ? (
@@ -1891,7 +1912,7 @@ export function Editor({
               ['Mover a seleção', 'Setas / Shift+setas'],
               ['Salvar / exportar', 'Ctrl+S / Ctrl+Shift+S'],
               ['Aplicar favorito do estojo', '1 / 2 / 3'],
-              ['Editar a caixa de texto selecionada', 'Enter'],
+              ['Editar o texto ou a nota selecionada', 'Enter'],
               ['Concluir um texto', 'Ctrl+Enter'],
               ['Cancelar a edição em andamento', 'Esc'],
               ['Excluir seleção', 'Delete'],

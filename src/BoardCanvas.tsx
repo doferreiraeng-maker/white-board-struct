@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, Ref, PointerEvent as ReactPointerEvent } from 'react';
 import { Lock } from 'lucide-react';
 import { minMapFitZoom, bounds, defaultMarkerOpacity, edges, fit, removeItems, selectLasso, selectRectangle, uid, world, zoomAt } from './model';
 import { captureView, dragSceneFrame, framePresentationScene, frameScene, sceneRectBetween } from './board-scenes';
 import type { SceneFrameGrip } from './board-scenes';
-import type { Board, Bounds, Camera, Caption, Figure, Ink, InkTip, Item, MindMap, Picture, Point, ShapeKind, Tool } from './model';
-import { moveItems, protectedIds, unlockedIds, withGroups } from './groups';
+import type { Board, Bounds, Camera, Caption, Figure, Ink, InkTip, Item, MindMap, Note, Picture, Point, ShapeKind, Tool } from './model';
+import { moveItems, protectedIds } from './groups';
 import { arrangementUnits, snapMove } from './arrange';
 import type { Guide } from './arrange';
 import { checkImageCapacity } from './archive';
@@ -21,6 +21,8 @@ import { contactPressure } from './ink-pressure';
 import { penEraser } from './pen-input';
 import type { PresentationTool } from './presentation-annotations';
 import { boardFontFamily, captionLayout, captionSlant, captionWeight, clampTextBoxWidth, textBoxDefaultWidth, textBoxMaxLength } from './text-box';
+import type { CaptionContent } from './text-box';
+import { appendNoteInk, eraseNoteInk, noteDefaultWidth, noteLayout, noteMaxWidth, noteMinWidth, notePapers } from './notes';
 
 const branchPrefix = 'WhiteboardStruct/branch-v1:';
 let localBranch = '';
@@ -63,6 +65,7 @@ type Props = {
   setTool: (v: Tool) => void;
   lasso: boolean;
   brush: Brush;
+  noteStyle: Pick<Note, 'paper' | 'size'>;
   drawWithFinger: boolean;
   snap: boolean;
   selected: string[];
@@ -85,7 +88,7 @@ type Props = {
 type Gesture =
   | { type: 'pan'; id: number; at: Point; cam: Camera }
   | { type: 'pinch'; at: Point; distance: number; cam: Camera }
-  | { type: 'ink'; id: number; item: Ink }
+  | { type: 'ink'; id: number; item: Ink; note?: Note }
   | { type: 'annotation-ink'; id: number; item: Ink }
   | { type: 'annotation-erase'; id: number; ids: Set<string> }
   | { type: 'move'; id: number; start: Point; ids: string[]; dx: number; dy: number }
@@ -93,12 +96,12 @@ type Gesture =
       type: 'resize';
       id: number;
       start: Point;
-      original: Caption | Figure | Picture;
-      item: Caption | Figure | Picture;
+      original: Caption | Note | Figure | Picture;
+      item: Caption | Note | Figure | Picture;
     }
   | { type: 'branch'; id: number; mapId: string; topicId: string; start: Point }
   | { type: 'scene-frame'; id: number; start: Point; edit?: { grip: SceneFrameGrip; rect: Bounds } }
-  | { type: 'erase'; id: number; ids: Set<string>; warned: boolean }
+  | { type: 'erase'; id: number; ids: Set<string>; marks: Map<string, Set<string>>; warned: boolean }
   | {
       type: 'selectRect' | 'lasso';
       id: number;
@@ -108,11 +111,11 @@ type Gesture =
       temporary?: boolean;
     };
 type FrameGesture = Extract<Gesture, { type: 'scene-frame' }>;
-type Edit = { item: Caption | Figure; value: string; fresh: boolean };
-const editValue = (edit: Edit) => edit.item.kind === 'text' ? edit.value : edit.value.trimEnd();
+type Edit = { item: Caption | Note | Figure; value: string; fresh: boolean };
+const editValue = (edit: Edit) => edit.item.kind === 'shape' ? edit.value.trimEnd() : edit.value;
 function gestureChanged(g: Gesture | null): boolean {
   if (g?.type === 'selectRect' || g?.type === 'lasso') return false;
-  if (g?.type === 'erase') return g.ids.size > 0;
+  if (g?.type === 'erase') return g.ids.size > 0 || g.marks.size > 0;
   if (g?.type === 'move') return g.dx !== 0 || g.dy !== 0;
   if (g?.type === 'resize') return g.item !== g.original;
   return g?.type === 'ink';
@@ -129,11 +132,11 @@ function union(boxes: (Bounds | undefined)[]): Bounds | undefined {
 }
 function textChanged(edit: Edit | null): boolean {
   if (!edit) return false;
-  if (edit.fresh) return !!edit.value.trim();
-  const original = edit.item.kind === 'text' ? edit.item.text : edit.item.label;
+  if (edit.fresh) return edit.item.kind === 'note' || !!edit.value.trim();
+  const original = edit.item.kind === 'shape' ? edit.item.label : edit.item.text;
   return editValue(edit) !== original;
 }
-function captionEditorStyle(box: Caption, at: Point, zoom: number, view: { w: number; h: number }): CSSProperties {
+function captionEditorStyle(box: CaptionContent & { color: string }, at: Point, zoom: number, view: { w: number; h: number }): CSSProperties {
   const { width, height, lineHeight } = captionLayout(box);
   const available = Math.max(1, view.w - 12);
   const fittingZoom = box.width === undefined ? zoom : Math.min(zoom, available / width);
@@ -230,8 +233,6 @@ export function BoardCanvas(p: Props) {
     notice: p.notice,
   });
   const primary = p.selected.length === 1 ? p.selected[0] : null;
-  const atItem = (x: number, y: number) =>
-    document.elementFromPoint(x, y)?.closest('[data-item]')?.getAttribute('data-item') ?? null;
   const changeItem = (b: Board, i: Item): Board => ({
     ...b,
     items: b.items.map((v) => (v.id === i.id ? i : v)),
@@ -306,10 +307,11 @@ export function BoardCanvas(p: Props) {
   function withText(b: Board, e: Edit | null): Board {
     if (!e || !textChanged(e)) return b;
     const value = editValue(e);
-    if (e.fresh) return { ...b, items: [...b.items, { ...e.item, text: value } as Caption] };
+    if (e.fresh && e.item.kind !== 'shape') return { ...b, items: [...b.items, { ...e.item, text: value }] };
     const old = b.items.find((i) => i.id === e.item.id);
     if (old?.kind === 'text' && old.text !== value)
       return value.trim() ? changeItem(b, { ...old, text: value }) : removeItems(b, new Set([old.id]));
+    if (old?.kind === 'note' && !old.locked && old.text !== value) return changeItem(b, { ...old, text: value });
     if (old?.kind === 'shape' && old.label !== value) return changeItem(b, { ...old, label: value });
     return b;
   }
@@ -320,11 +322,11 @@ export function BoardCanvas(p: Props) {
     editTo(null);
     if (next !== b) {
       p.change(next);
-      if (e.fresh) p.select(e.item.id);
+      if (e.fresh) p.select(e.item.kind === 'note' ? null : e.item.id);
     }
   }
-  function begin(item: Caption | Figure, fresh = false) {
-    editTo({ item, value: item.kind === 'text' ? item.text : item.label, fresh });
+  function begin(item: Caption | Note | Figure, fresh = false) {
+    editTo({ item, value: item.kind === 'shape' ? item.label : item.text, fresh });
     p.select(item.id);
   }
   function resetGesture() {
@@ -347,14 +349,15 @@ export function BoardCanvas(p: Props) {
   function withGesture(b: Board, g: Gesture | null): Board {
     if (!g || !gestureChanged(g)) return b;
     if (g.type === 'selectRect' || g.type === 'lasso') return b;
-    if (g.type === 'ink') return { ...b, items: [...b.items, g.item] };
-    if (g.type === 'erase') return removeItems(b, g.ids);
+    if (g.type === 'ink') return g.note ? appendNoteInk(b, g.note.id, g.item) : { ...b, items: [...b.items, g.item] };
+    if (g.type === 'erase') return eraseNoteInk(removeItems(b, g.ids), g.marks);
     if (g.type === 'move') return moveItems(b, g.ids, g.dx, g.dy);
     if (g.type !== 'resize') return b;
     const item = b.items.find((i) => i.id === g.item.id);
     if (!item || item.locked) return b;
     if (g.item.kind === 'text') return item.kind === 'text' ? changeItem(b, { ...item, width: g.item.width }) : b;
-    if ('w' in item) return changeItem(b, { ...item, w: g.item.w, h: g.item.h });
+    if (g.item.kind === 'note') return item.kind === 'note' ? changeItem(b, { ...item, w: g.item.w }) : b;
+    if (item.kind === 'image' || item.kind === 'shape') return changeItem(b, { ...item, w: g.item.w, h: g.item.h });
     return b;
   }
   function finishGesture() {
@@ -471,7 +474,7 @@ export function BoardCanvas(p: Props) {
     focusTopic, branchAction,
     edit() {
       const i = p.current().items.find((i) => i.id === primary);
-      if ((i?.kind === 'text' || i?.kind === 'shape') && !i.locked) begin(i);
+      if ((i?.kind === 'text' || i?.kind === 'note' || i?.kind === 'shape') && !i.locked) begin(i);
     },
     duplicate: clipboard.duplicate,
   }));
@@ -629,7 +632,8 @@ export function BoardCanvas(p: Props) {
       window.removeEventListener('paste', paste);
     };
   });
-  function erase(id: string | null, g: Extract<Gesture, { type: 'erase' }>) {
+  function erase(hit: Element | null, g: Extract<Gesture, { type: 'erase' }>) {
+    const id = hit?.closest('[data-item]')?.getAttribute('data-item') ?? hit?.closest('[data-lock-for]')?.getAttribute('data-lock-for');
     if (!id || g.ids.has(id)) return;
     const b = p.current();
     if (protectedIds(b.items).has(id)) {
@@ -637,8 +641,18 @@ export function BoardCanvas(p: Props) {
       g.warned = true;
       return;
     }
-    g.ids.add(id);
-    setDraft(removeItems(b, g.ids));
+    const strokeId = hit?.closest('[data-note-ink]')?.getAttribute('data-note-ink');
+    if (strokeId) {
+      const ids = g.marks.get(id) ?? new Set<string>();
+      if (ids.has(strokeId)) return;
+      ids.add(strokeId);
+      g.marks.set(id, ids);
+    } else {
+      // An eraser pass that starts deleting marks must not delete their paper as it moves off them.
+      if (g.marks.has(id)) return;
+      g.ids.add(id);
+    }
+    setDraft(withGesture(b, g));
   }
   function eraseAnnotation(pos: Point, g: Extract<Gesture, { type: 'annotation-erase' }>) {
     const id = document.elementFromPoint(pos.x, pos.y)?.closest('[data-presentation-annotation]')
@@ -748,9 +762,9 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (stylusEraser || p.tool === 'eraser') {
-      const g: Gesture = { type: 'erase', id: e.pointerId, ids: new Set(), warned: false };
+      const g: Gesture = { type: 'erase', id: e.pointerId, ids: new Set(), marks: new Map(), warned: false };
       gesture.current = g;
-      erase(id, g);
+      erase(node, g);
       p.select(null);
       return;
     }
@@ -761,7 +775,7 @@ export function BoardCanvas(p: Props) {
     }
     if (node.hasAttribute('data-resize') && primary) {
       const selected = b.items.find((i) => i.id === primary);
-      if ((selected?.kind === 'image' || selected?.kind === 'shape' || selected?.kind === 'text') && !selected.locked) {
+      if ((selected?.kind === 'image' || selected?.kind === 'shape' || selected?.kind === 'text' || selected?.kind === 'note') && !selected.locked) {
         gesture.current = {
           type: 'resize',
           id: e.pointerId,
@@ -807,14 +821,29 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (p.tool === 'pen' || p.tool === 'marker') {
-      const ink = inkAt(w, e);
+      let paper = node.matches('[data-note-paper]') ? node : undefined;
+      if (!paper && (item?.kind === 'ink' || item?.kind === 'note')) {
+        // Ink over the paper does not change its ownership. Opaque objects above it still take precedence.
+        const surface = document.elementsFromPoint(pos.x, pos.y).find(el => el.matches('[data-note-paper]') ||
+          (!!el.closest('[data-item]') && !el.closest('[data-kind="ink"],[data-kind="note"]')));
+        if (surface?.matches('[data-note-paper]')) paper = surface;
+      }
+      const ownerId = paper?.closest('[data-item]')?.getAttribute('data-item');
+      const owner = ownerId === item?.id ? item : b.items.find(i => i.id === ownerId);
+      const note = owner?.kind === 'note' && !owner.locked ? owner : undefined;
+      const ink = inkAt(note ? { x: w.x - note.x, y: w.y - note.y } : w, e);
       p.select(null);
-      gesture.current = { type: 'ink', id: e.pointerId, item: ink };
-      setDraft({ ...b, items: [...b.items, ink] });
+      const g: Gesture = { type: 'ink', id: e.pointerId, item: ink, note };
+      gesture.current = g;
+      setDraft(withGesture(b, g));
       return;
     }
     if (p.tool === 'text') {
       begin({ kind: 'text', id: uid(), ...w, color: p.brush.color, size: p.brush.size, width: textBoxDefaultWidth, text: '' }, true);
+      return;
+    }
+    if (p.tool === 'note') {
+      begin({ kind: 'note', id: uid(), ...w, ...p.noteStyle, w: noteDefaultWidth, text: '', ink: [] }, true);
       return;
     }
     if (p.tool === 'mind-map') {
@@ -908,11 +937,12 @@ export function BoardCanvas(p: Props) {
     if (g.type === 'ink' || g.type === 'annotation-ink') {
       const samples = e.nativeEvent.getCoalescedEvents?.() ?? [];
       const pen = e.pointerType === 'pen' && !g.item.marker;
+      const note = g.type === 'ink' ? g.note : undefined;
       for (const point of samples.length ? samples : [e.nativeEvent]) {
         const v = toWorld({ x: point.clientX, y: point.clientY }),
           pressure = pen ? contactPressure(point.pressure) : undefined,
           style = pressure !== undefined ? { pressure } : {},
-          q = { x: v.x - g.item.x, y: v.y - g.item.y, ...style };
+          q = { x: v.x - (note?.x ?? 0) - g.item.x, y: v.y - (note?.y ?? 0) - g.item.y, ...style };
         const index = g.item.points.length - 1, last = g.item.points[index];
         if (Math.hypot(q.x - last.x, q.y - last.y) * camera.current.zoom >= 0.7) g.item.points.push(q);
         else if (pen && pressure !== last.pressure) g.item.points[index] = { x: last.x, y: last.y, ...style };
@@ -920,8 +950,7 @@ export function BoardCanvas(p: Props) {
       if (g.type === 'annotation-ink') {
         if (p.annotations) setAnnotationDraft([...p.annotations.strokes, { ...g.item }]);
       } else {
-        const b = p.current();
-        setDraft({ ...b, items: [...b.items, { ...g.item }] });
+        setDraft(withGesture(p.current(), { ...g, item: { ...g.item } }));
       }
       return;
     }
@@ -930,7 +959,7 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (g.type === 'erase') {
-      erase(atItem(pos.x, pos.y), g);
+      erase(document.elementFromPoint(pos.x, pos.y), g);
       return;
     }
     const b = p.current(), w = toWorld(pos);
@@ -950,6 +979,9 @@ export function BoardCanvas(p: Props) {
     if (i.kind === 'text') {
       const width = clampTextBoxWidth(captionLayout(i).width + dx);
       g.item = !dx || width === i.width ? i : { ...i, width };
+    } else if (i.kind === 'note') {
+      const w = Math.min(noteMaxWidth, Math.max(noteMinWidth, Math.round(i.w + dx)));
+      g.item = !dx || w === i.w ? i : { ...i, w };
     } else if (dx === 0 && dy === 0) g.item = i;
     else {
       const width = Math.max(20, i.w + dx);
@@ -978,7 +1010,10 @@ export function BoardCanvas(p: Props) {
     if (cancelled) resetGesture();
     else finishGesture();
   }
-  const full = draft ?? p.board;
+  const noteDraft = useMemo(() => edit?.item.kind === 'note' ? { ...edit.item, text: edit.value } : undefined, [edit]);
+  const committed = draft ?? p.board;
+  const full = noteDraft ? edit?.fresh ? { ...committed, items: [...committed.items, noteDraft] }
+    : changeItem(committed, noteDraft) : committed;
   const shown = p.projected ? { ...full, items: p.focusMode ? [p.projected] :
     full.items.map(i => i.id === p.projected!.id ? p.projected! : i) } : full;
   const lines = edges(shown),
@@ -996,8 +1031,11 @@ export function BoardCanvas(p: Props) {
     ty = view.h / 2 - p.camera.y * z;
   const background = appearance(shown), pattern = patternOrigin(p.camera, view.w, view.h, background.step);
   const line = edit?.item;
+  const editingNote = noteDraft && noteLayout(noteDraft);
   const captionGrip = !source && selected?.kind === 'text' && !selected.locked && (p.tool === 'select' || p.tool === 'text')
     ? captionLayout(selected) : undefined;
+  const noteGrip = !source && selected?.kind === 'note' && !selected.locked && p.tool === 'select'
+    ? noteLayout(selected) : undefined;
   const sceneOutline = p.sceneFrame ? frameDraft ?? p.sceneFrame.rect : undefined;
   const annotationTool = p.annotations?.tool;
   const cursor = moving ? 'moving' : p.present ? (annotationTool === 'pen' || annotationTool === 'eraser' ? annotationTool : 'hand')
@@ -1066,7 +1104,7 @@ export function BoardCanvas(p: Props) {
             p.notice('Objeto bloqueado. Desbloqueie para editar.');
             return;
           }
-          if (i.kind === 'text' || i.kind === 'shape') begin(i);
+          if (i.kind === 'text' || i.kind === 'shape' || i.kind === 'note') begin(i);
           if (i.kind === 'mind-map') {
             const topicId = hit?.closest('[data-topic]')?.getAttribute('data-topic') ?? i.rootId;
             p.onRenameTopic(i, topicId);
@@ -1086,7 +1124,7 @@ export function BoardCanvas(p: Props) {
           <Scene
             board={shown}
             interactive={!p.present && !p.sceneFrame}
-            editingCaption={line?.kind === 'text' ? line.id : undefined}
+            editingText={line?.kind === 'text' || line?.kind === 'note' ? line.id : undefined}
             focusedTopic={
               !p.present && !p.sceneFrame && p.tool === 'select' && primary && p.topicId
                 ? { mapId: primary, topicId: p.topicId }
@@ -1142,6 +1180,12 @@ export function BoardCanvas(p: Props) {
                   style={{ cursor: 'ew-resize' }}
                 />
               )}
+              {noteGrip && selected?.kind === 'note' && (
+                <rect data-resize="note" aria-label="Redimensionar largura da nota"
+                  x={selected.x + noteGrip.w - 5 / z} y={selected.y + noteGrip.h / 2 - 7 / z}
+                  width={10 / z} height={14 / z} rx={2 / z} fill="white" stroke="#394ad0"
+                  strokeWidth={2 / z} style={{ cursor: 'ew-resize' }} />
+              )}
               {p.tool === 'select' && !source && !selected?.locked && (selected?.kind === 'image' || selected?.kind === 'shape') && (
                 <rect
                   data-resize="true"
@@ -1195,11 +1239,15 @@ export function BoardCanvas(p: Props) {
       {edit && line && (
         <textarea
           ref={field}
-          aria-label={line.kind === 'text' ? 'Texto no quadro' : 'Rótulo da forma'}
-          className={'inline-text' + (line.kind === 'text' ? ' inline-caption' : '')}
+          aria-label={line.kind === 'note' ? 'Texto da nota' : line.kind === 'text' ? 'Texto no quadro' : 'Rótulo da forma'}
+          className={'inline-text' + (line.kind !== 'shape' ? ' inline-caption' : '')}
           wrap={line.kind === 'text' && line.width === undefined ? 'off' : 'soft'}
-          style={line.kind === 'text' ? captionEditorStyle({ ...line, text: edit.value },
-            { x: tx + line.x * z, y: ty + line.y * z }, z, view) : {
+          style={line.kind === 'note' && editingNote ? {
+            ...captionEditorStyle(editingNote.content,
+              { x: tx + (line.x + editingNote.textX) * z, y: ty + (line.y + editingNote.textY) * z }, z, view),
+            background: notePapers[line.paper].fill,
+          } : line.kind === 'text' ? captionEditorStyle({ ...line, text: edit.value },
+            { x: tx + line.x * z, y: ty + line.y * z }, z, view) : line.kind === 'shape' ? {
             left: tx + line.x * z,
             top: ty + line.y * z,
             fontSize: Math.max(12, 18 * z),
@@ -1208,9 +1256,9 @@ export function BoardCanvas(p: Props) {
               38,
               Math.min(280, (edit.value.split('\n').length + 1) * 18 * z * 1.25),
             ),
-          }}
+          } : undefined}
           maxLength={line.kind === 'shape' ? 2000 : textBoxMaxLength}
-          placeholder="Escreva aqui…"
+          placeholder={line.kind === 'note' ? 'Escreva uma nota…' : 'Escreva aqui…'}
           value={edit.value}
           onChange={(e) => editTo({ ...edit, value: e.target.value })}
           onBlur={finishEdit}

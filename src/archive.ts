@@ -6,6 +6,7 @@ import { isSceneRect, MAX_SCENE_TITLE } from './board-scenes.ts';
 import { hasInkPressure } from './ink-pressure.ts';
 import { hasTextBoxStyle, textBoxMaxLength, textBoxMaxWidth, textBoxMinWidth } from './text-box.ts';
 import { validBackground } from './background.ts';
+import { noteMaxTextSize, noteMaxWidth, noteMinWidth, validNotePaper } from './notes.ts';
 
 export const EXT = '.wbs';
 export const MAX_ARCHIVE = 128 * 1024 * 1024;
@@ -66,6 +67,12 @@ function validMindMap(v: Record<string, unknown>): boolean {
   }
   return reachable === v.topics.length;
 }
+function validInk(v: Record<string, unknown>) {
+  return color(v.color) && positive(v.width, 160) && typeof v.marker === 'boolean' &&
+    (v.opacity === undefined || (number(v.opacity) && v.opacity >= 0.05 && v.opacity <= 1)) &&
+    (v.tip === undefined || v.tip === 'none' || v.tip === 'arrow' || v.tip === 'both') &&
+    Array.isArray(v.points) && v.points.length > 0 && v.points.every(inkPoint);
+}
 function isItem(v: unknown): v is Item {
   if (!object(v) || !id(v.id)) return false;
   if (v.kind === 'edge')
@@ -75,17 +82,11 @@ function isItem(v: unknown): v is Item {
     return false;
   if (!point(v)) return false;
   if (v.kind === 'mind-map') return validMindMap(v);
-  if (v.kind === 'ink')
-    return (
-      color(v.color) &&
-      positive(v.width, 160) &&
-      typeof v.marker === 'boolean' &&
-      (v.opacity === undefined || (number(v.opacity) && v.opacity >= 0.05 && v.opacity <= 1)) &&
-      (v.tip === undefined || v.tip === 'none' || v.tip === 'arrow' || v.tip === 'both') &&
-      Array.isArray(v.points) &&
-      v.points.length > 0 &&
-      v.points.every(inkPoint)
-    );
+  if (v.kind === 'ink') return validInk(v);
+  if (v.kind === 'note') return validNotePaper(v.paper) && number(v.w) && v.w >= noteMinWidth && v.w <= noteMaxWidth &&
+    string(v.text, textBoxMaxLength) && positive(v.size, noteMaxTextSize) && Array.isArray(v.ink) && v.ink.length <= MAX_ITEMS &&
+    v.ink.every(stroke => object(stroke) && stroke.kind === 'ink' && id(stroke.id) && point(stroke) &&
+      stroke.group === undefined && stroke.locked === undefined && validInk(stroke));
   if (v.kind === 'text') return color(v.color) && string(v.text, textBoxMaxLength) && positive(v.size, 512) &&
     (v.width === undefined || (number(v.width) && v.width >= textBoxMinWidth && v.width <= textBoxMaxWidth)) &&
     (v.align === undefined || v.align === 'left' || v.align === 'center' || v.align === 'right') &&
@@ -98,6 +99,15 @@ function isItem(v: unknown): v is Item {
       string(v.label, 2000)
     );
   return v.kind === 'image' && id(v.asset) && string(v.alt, 1024);
+}
+function validObjectIds(items: Item[]): boolean {
+  const ids = new Set<string>();
+  const add = (key: string) => {
+    if (ids.has(key) || ids.size >= MAX_ITEMS) return false;
+    ids.add(key);
+    return true;
+  };
+  return items.every(item => add(item.id) && (item.kind !== 'note' || item.ink.every(stroke => add(stroke.id))));
 }
 function validCamera(v: unknown): v is Camera {
   return object(v) && number(v.x) && number(v.y) && number(v.zoom) && v.zoom >= minMapFitZoom && v.zoom <= 12;
@@ -185,9 +195,12 @@ function writeManifest(board: Board, camera: Camera, assets: Record<string, stri
   if (!maps.every(isItem)) throw broken();
   const captions = items.filter(item => item.kind === 'text');
   if (!captions.every(isItem)) throw broken();
+  const notes = items.filter(item => item.kind === 'note');
+  if (!notes.every(isItem) || (notes.length && !validObjectIds(items))) throw broken();
   if (scenes && !validScenes(scenes)) throw broken();
   const hasScenes = !!scenes?.length;
-  const version = background !== undefined || snap !== undefined ? 7 : captions.some(hasTextBoxStyle) ? 6
+  const version = notes.length ? 8
+    : background !== undefined || snap !== undefined ? 7 : captions.some(hasTextBoxStyle) ? 6
     : items.some(item => item.kind === 'ink' && hasInkPressure(item.points)) ? 5
     : items.some(item => item.kind === 'ink' && (item.opacity !== undefined || item.tip !== undefined)) ? 4
     : hasScenes ? 3 : maps.length ? 2 : 1;
@@ -259,12 +272,12 @@ function readManifest(raw: Uint8Array) {
   if (!object(manifest) || manifest.format !== FORMAT) throw broken();
   const version = manifest.version;
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) throw broken();
-  if (version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7)
+  if (version <= 8)
     return normalizeManifest(manifest, version);
   throw new Error(`O formato .wbs v${version} precisa de uma versão mais recente do WhiteboardStruct.`);
 }
 
-function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2 | 3 | 4 | 5 | 6 | 7) {
+function normalizeManifest(manifest: Record<string, unknown>, version: number) {
   const b = manifest.board;
   if (!object(b)) throw broken();
   const grid = b.grid === undefined ? defaultGrid : b.grid;
@@ -291,7 +304,8 @@ function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2 | 3
   if (version === 1 && items.some((i) => i.kind === 'mind-map')) throw broken();
   if (version < 5 && items.some(item => item.kind === 'ink' && hasInkPressure(item.points))) throw broken();
   if (version < 6 && items.some(item => item.kind === 'text' && hasTextBoxStyle(item))) throw broken();
-  if (new Set(items.map((i) => i.id)).size !== items.length) throw broken();
+  if (version < 8 && items.some(item => item.kind === 'note')) throw broken();
+  if (!validObjectIds(items)) throw broken();
   const shapes = new Set(items.filter((i) => i.kind === 'shape').map((i) => i.id));
   if (items.some((i) => i.kind === 'edge' && (!shapes.has(i.from) || !shapes.has(i.to)))) throw broken();
   return { board: { id: b.id, title: b.title, created: b.created, grid, items,
