@@ -979,7 +979,10 @@ dialog[aria-label="Estojo de ferramentas"] { width: min(720px, calc(100vw - 28px
   right: 17px;
   bottom: 15px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
+  max-width: calc(100% - 34px);
   border-radius: 9px;
   gap: 2px;
   padding: 4px;
@@ -998,6 +1001,35 @@ dialog[aria-label="Estojo de ferramentas"] { width: min(720px, calc(100vw - 28px
   width: 16px;
   height: 16px;
 }
+.minimap-panel {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: min(236px, calc(100vw - 24px));
+  padding: 5px;
+  border: 1px solid #dce0e7;
+  border-radius: 10px;
+  background: #fff;
+  touch-action: manipulation;
+  box-shadow: 0 3px 14px #1e29451c;
+}
+.minimap-head { display: flex; align-items: center; justify-content: space-between; padding-left: 6px; font-size: 14px; }
+.minimap-head > div { display: flex; }
+.minimap-surface {
+  position: relative;
+  aspect-ratio: 224 / 132;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #f0f2f8;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.minimap-surface[data-dragging] { cursor: grabbing; }
+.minimap-surface:focus-visible { outline: 2px solid #394ad0; outline-offset: -2px; }
+.minimap-surface > :is(canvas, svg) { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.minimap-surface [data-minimap-viewport] { fill: #394ad033; stroke: #3546bd; stroke-width: 1.5; }
+.minimap-empty { position: absolute; left: 10px; top: 8px; font-size: 12px; color: #536178; pointer-events: none; }
 .view-dock .scene-toggle {
   min-height: 30px;
   padding: 0 6px;
@@ -1539,6 +1571,7 @@ dialog :is(.conflict-error, .annotation-exit-error) { margin-top: 10px; color: #
   .view-dock {
     right: 8px;
     bottom: 9px;
+    max-width: calc(100% - 16px);
   }
   .board-scenes { right: 8px; bottom: 56px; }
   .canvas-note {
@@ -1638,6 +1671,7 @@ dialog :is(.conflict-error, .annotation-exit-error) { margin-top: 10px; color: #
     top: 58px;
     bottom: auto;
   }
+  .minimap-panel { top: calc(100% + 6px); bottom: auto; width: min(180px, calc(100vw - 24px)); }
 }
 
 .paste-target {
