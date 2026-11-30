@@ -84,6 +84,7 @@ import type { OpenBoard, Workspace } from './storage';
 import { thumbnail } from './scene';
 import { IconButton, Mark, Modal, OpenFileButton, errorMessage } from './ui';
 import { PresetManager } from './PresetManager';
+import { readFingerDrawing, saveFingerDrawing } from './pen-input';
 import { readPresets, savePresets } from './presets';
 import type { Preset } from './presets';
 import { PresentationPreset, PresetSample } from './PresetSample';
@@ -220,6 +221,7 @@ export function Editor({
   const [presets, setPresets] = useState<Preset[]>(readPresets),
     [presetsOpen, setPresetsOpen] = useState(false),
     [lastPresetId, setLastPresetId] = useState<string>();
+  const [drawWithFinger, setDrawWithFinger] = useState(readFingerDrawing);
   const activePreset = presets.find(p => p.id === lastPresetId && p.tool === tool &&
     p.color === brush.color && p.width === brush.width &&
     (p.tool === 'pen' ? p.tip === brush.tip : p.opacity === brush.markerOpacity));
@@ -1310,6 +1312,7 @@ export function Editor({
           setTool={setTool}
           lasso={lasso}
           brush={brush}
+          drawWithFinger={drawWithFinger}
           selected={selection}
           topicId={topic?.id}
           select={selectItem}
@@ -1482,6 +1485,13 @@ export function Editor({
                       value={Math.round(brush.markerOpacity * 100)}
                       aria-valuetext={Math.round(brush.markerOpacity * 100) + '%'}
                       onChange={(e) => setBrush({ ...brush, markerOpacity: +e.target.value / 100 })} />
+                  </label>
+                )}
+                {(tool === 'pen' || tool === 'marker') && (
+                  <label className="finger-drawing" title="Desligue para mover com o dedo e ignorar toques enquanto usa a caneta">
+                    <input type="checkbox" checked={drawWithFinger}
+                      onChange={e => setDrawWithFinger(saveFingerDrawing(e.currentTarget.checked))} />
+                    Desenhar com o dedo
                   </label>
                 )}
                 {showText && (
