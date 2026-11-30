@@ -2,6 +2,8 @@ import { applyPins } from './pinned-layout.ts';
 import { hierarchicalLayout } from './hierarchical-layout.ts';
 import { pressurePath, pressureProfile } from './ink-pressure.ts';
 import type { InkSample, PressurePoint } from './ink-pressure.ts';
+import { captionLayout, textWidth } from './text-box.ts';
+import type { TextBoxStyle } from './text-box.ts';
 export type Point = { x: number; y: number };
 export type Camera = Point & { zoom: number };
 export type Bounds = Point & { w: number; h: number };
@@ -23,7 +25,7 @@ export type Ink = Protection & Point & {
   tip?: InkTip;
   points: InkSample[];
 };
-export type Caption = Protection & Point & { id: string; kind: 'text'; text: string; color: string; size: number };
+export type Caption = Protection & Point & TextBoxStyle & { id: string; kind: 'text'; text: string; color: string; size: number };
 export type Figure = Protection & Bounds & {
   id: string;
   kind: 'shape';
@@ -436,14 +438,6 @@ export function edges(board: Pick<Board, 'items'>): Map<string, [Point, Point]> 
     }
   return lines;
 }
-let measure: CanvasRenderingContext2D | null | undefined;
-export function textWidth(value: string, size: number, weight = 500) {
-  if (measure === undefined)
-    measure = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
-  if (!measure) return value.length * size * 0.6;
-  measure.font = `${weight} ${size}px Barlow, sans-serif`;
-  return measure.measureText(value).width;
-}
 export function bounds(item: Item, lines?: Map<string, [Point, Point]>): Bounds | undefined {
   if (item.kind === 'edge') {
     const pts = lines?.get(item.id);
@@ -471,9 +465,8 @@ export function bounds(item: Item, lines?: Map<string, [Point, Point]>): Bounds 
     return withInkTips(item, left, top, right, bottom);
   }
   if (item.kind === 'text') {
-    const rows = item.text.split('\n');
-    const width = rows.reduce((m, l) => Math.max(m, textWidth(l, item.size)), 12);
-    return { x: item.x, y: item.y, w: width, h: rows.length * item.size * 1.25 };
+    const { box } = captionLayout(item);
+    return { ...box, x: item.x + box.x, y: item.y + box.y };
   }
   if (item.kind === 'mind-map') {
     const { box } = layoutMindMap(item);

@@ -65,6 +65,8 @@ import { TopicOutline, focusOutlineTopic } from './TopicOutline';
 import { insertOutline } from './map-outline';
 import type { OutlineRow } from './map-outline';
 import type { Brush, CanvasActions } from './BoardCanvas';
+import { TextBoxControls } from './TextBoxControls';
+import type { TextBoxStyle } from './text-box';
 import {
   appendMindMapTopic, colors, createMindMap, defaultMarkerOpacity, findDirectionalMindMapTopic, insertMindMapSibling,
   isMindMapDirection, MAX_MIND_MAP_LABEL, MAX_MIND_MAP_TOPICS, removeItems, renameMindMapTopic, uid,
@@ -356,6 +358,7 @@ export function Editor({
   const members = chosen.filter((i) => i.kind !== 'edge');
   const anyLocked = members.some((i) => i.locked);
   const editable = item && item.kind !== 'edge' && !item.locked ? item : undefined;
+  const activeCaption = (tool === 'select' || tool === 'text') && editable?.kind === 'text' ? editable : undefined;
   const wholeGroup = groupOf(board, selection);
   const canGroup = members.length >= 2 && !anyLocked && !wholeGroup;
   const canUngroup = members.some((i) => i.group) && !anyLocked;
@@ -445,16 +448,16 @@ export function Editor({
     const topicHadFocus = document.activeElement?.hasAttribute('data-topic');
     update(next);
     setTitle(next.present.title);
-    let map = selection.length === 1 ? next.present.items.find((item) => item.id === selection[0]) : undefined;
-    if (selectedTopic && !(map?.kind === 'mind-map' && map.topics.some(t => t.id === selectedTopic))) {
+    let restored = selection.length === 1 ? next.present.items.find((item) => item.id === selection[0]) : undefined;
+    if (selectedTopic && !(restored?.kind === 'mind-map' && restored.topics.some(t => t.id === selectedTopic))) {
       const owners = next.present.items.filter(i => i.kind === 'mind-map' && i.topics.some(t => t.id === selectedTopic));
-      if (owners.length === 1) map = owners[0];
+      if (owners.length === 1) restored = owners[0];
     }
-    if (map?.kind === 'mind-map') {
-      const requested = visibleAncestor(map, selectedTopic ?? map.rootId);
-      if (topicHadFocus) requestedTopicFocus.current = { mapId: map.id, topicId: requested };
-      selectItem(map.id, requested);
-    } else selectItem(null);
+    if (restored?.kind === 'mind-map') {
+      const requested = visibleAncestor(restored, selectedTopic ?? restored.rootId);
+      if (topicHadFocus) requestedTopicFocus.current = { mapId: restored.id, topicId: requested };
+      selectItem(restored.id, requested);
+    } else selectItem(restored?.kind === 'text' ? restored.id : null);
   }
   function activate(next: Tool | 'image') {
     canvas.current?.finish();
@@ -647,9 +650,10 @@ export function Editor({
   }
   function recolor(color: string) {
     setBrush((b) => ({ ...b, color }));
-    if (tool === 'select' && item && 'color' in item && item.color !== color && !protectedItem(item.id)) {
+    const target = activeCaption ?? (tool === 'select' ? item : undefined);
+    if (target && 'color' in target && target.color !== color && !protectedItem(target.id)) {
       const b = current();
-      change({ ...b, items: b.items.map((i) => (i.id === item.id ? { ...item, color } : i)) });
+      change({ ...b, items: b.items.map(i => i.id === target.id && 'color' in i ? { ...i, color } : i) });
     }
   }
   const protectedItem = (id: string) => !unlockedIds(current(), [id]).size;
@@ -1208,13 +1212,15 @@ export function Editor({
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
-  const chosenColor = tool === 'select' && item && 'color' in item ? item.color : brush.color;
+  const chosenColor = activeCaption?.color ?? (tool === 'select' && item && 'color' in item ? item.color : brush.color);
   const recolorable = !!item && unlockedIds(board, [item.id]).size > 0;
   const showColor =
     ['pen', 'marker', 'text', 'shape', 'connect'].includes(tool) ||
     (tool === 'select' && item && 'color' in item && recolorable);
   const showPen = tool === 'pen' || tool === 'marker' || (tool === 'select' && editable?.kind === 'ink');
-  const showText = tool === 'text' || (tool === 'select' && editable?.kind === 'text');
+  const showText = tool === 'text' || !!activeCaption;
+  const currentTextSize = activeCaption?.size ?? brush.size;
+  const textSizes = [...new Set([18, 24, 30, 40, 56, 72, currentTextSize])].sort((a, b) => a - b);
   const selectionName = topic?.label ?? (
     chosen.length < 2 ? 'Seleção' : wholeGroup ? `Grupo · ${chosen.length} objetos` : `${chosen.length} objetos`
   );
@@ -1235,13 +1241,17 @@ export function Editor({
   }
   function textSize(size: number) {
     setBrush((b) => ({ ...b, size }));
-    if (tool === 'select' && item?.kind === 'text' && !item.locked) {
-      const b = current();
-      change({
-        ...b,
-        items: b.items.map((i) => (i.id === item.id ? { ...item, size } : i)),
-      });
-    }
+    formatCaption({ size });
+  }
+  function formatCaption(style: TextBoxStyle & { size?: number }) {
+    if (!activeCaption) return;
+    canvas.current?.finish();
+    const b = current();
+    const caption = b.items.find(i => i.id === activeCaption.id);
+    if (caption?.kind !== 'text' || caption.locked) return;
+    const next = { ...caption, ...style };
+    for (const key of ['width', 'align', 'bold', 'italic'] as const) if (next[key] === undefined) delete next[key];
+    change({ ...b, items: b.items.map(i => i === caption ? next : i) });
   }
   return (
     <main className={'editor' + (present ? ' presenting' : '')}>
@@ -1573,10 +1583,10 @@ export function Editor({
                     <span>Texto</span>
                     <select
                       aria-label="Tamanho do texto"
-                      value={tool === 'select' && item?.kind === 'text' ? item.size : brush.size}
+                      value={currentTextSize}
                       onChange={(e) => textSize(+e.target.value)}
                     >
-                      {[18, 24, 30, 40, 56, 72].map((s) => (
+                      {textSizes.map((s) => (
                         <option key={s} value={s}>
                           {s} px
                         </option>
@@ -1584,6 +1594,7 @@ export function Editor({
                     </select>
                   </label>
                 )}
+                {activeCaption && <TextBoxControls caption={activeCaption} onChange={formatCaption} />}
                 {tool === 'select' && editable?.kind === 'mind-map' && item?.kind === 'mind-map' && topic && (
                   <div className="shape-choices topic-choices" role="group" aria-label="Ações do tópico">
                     <button
@@ -1855,6 +1866,7 @@ export function Editor({
               ['Mover a seleção', 'Setas / Shift+setas'],
               ['Salvar / exportar', 'Ctrl+S / Ctrl+Shift+S'],
               ['Aplicar favorito do estojo', '1 / 2 / 3'],
+              ['Editar a caixa de texto selecionada', 'Enter'],
               ['Concluir um texto', 'Ctrl+Enter'],
               ['Cancelar a edição em andamento', 'Esc'],
               ['Excluir seleção', 'Delete'],
