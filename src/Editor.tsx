@@ -73,6 +73,8 @@ import {
 } from './model';
 import type { Board, BoardScene, Bounds, Camera, Ink, MindMap, Point, ShapeKind, Tool } from './model';
 import { groupItems, groupOf, moveItems, setLocked, ungroupItems, unlockedIds, withGroups } from './groups';
+import { arrange, arrangeLabels, arrangementUnits } from './arrange';
+import type { ArrangeAction } from './arrange';
 import { reorderStack, stackingLabels } from './stacking';
 import type { StackAction } from './stacking';
 import { createHistory, hasUnsavedContent, markSaved, record, step } from './history';
@@ -233,6 +235,7 @@ export function Editor({
   const [selection, setSelection] = useState<string[]>([]),
     [selectedTopic, setSelectedTopic] = useState<string>(),
     [help, setHelp] = useState(false);
+  const [snap, setSnap] = useState(false);
   const [presentation, setPresentation] = useState<PresentationView>();
   const [presentationTool, setPresentationTool] = useState<PresentationTool>('move');
   const [annotations, setAnnotations] = useState(createAnnotations);
@@ -1396,6 +1399,7 @@ export function Editor({
           lasso={lasso}
           brush={brush}
           drawWithFinger={drawWithFinger}
+          snap={snap}
           selected={selection}
           topicId={topic?.id}
           select={selectItem}
@@ -1670,6 +1674,19 @@ export function Editor({
                 )}
                 {tool === 'select' && chosen.length > 0 && (
                   <div className="selection-actions" role="group" aria-label="Ações da seleção">
+                    <select className="stack-select" aria-label="Alinhar e distribuir" value=""
+                      title="Grupos são uma unidade. Bloqueados ficam fora dos alvos e do movimento."
+                      onChange={event => {
+                        canvas.current?.finish();
+                        const next = arrange(current(), selection, event.target.value as ArrangeAction);
+                        change(next);
+                        canvas.current?.focus();
+                      }}>
+                      <option value="" disabled>Alinhar e distribuir</option>
+                      {Object.entries(arrangeLabels).map(([action, label]) => <option key={action} value={action}
+                        disabled={arrangementUnits(board, selection).filter(u => !u.locked).length < (action.startsWith('space') ? 3 : 2)}>{label}</option>)}
+                    </select>
+                    <span className="arrange-lock-note">Bloqueados não participam</span>
                     {(editable?.kind === 'text' || editable?.kind === 'shape') && (
                       <IconButton label="Editar texto" onClick={() => canvas.current?.edit()}>
                         <PenLine size={16} />
@@ -1770,6 +1787,9 @@ export function Editor({
           {present && <LaserButton active={laser} onToggle={toggleLaser} />}
           {!present && !sceneFrame && (
             <>
+              <button type="button" className="text-button" aria-pressed={snap}
+                title="Encaixar bordas, centros e grade de 24 unidades. Alt suspende durante o arraste."
+                onClick={() => setSnap(!snap)}>Encaixe {snap ? 'ligado' : 'desligado'}</button>
               <IconButton
                 label="Ativar ou desativar grade"
                 active={board.grid}

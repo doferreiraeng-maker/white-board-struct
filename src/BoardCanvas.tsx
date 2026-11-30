@@ -6,6 +6,8 @@ import { captureView, dragSceneFrame, framePresentationScene, frameScene, sceneR
 import type { SceneFrameGrip } from './board-scenes';
 import type { Board, Bounds, Camera, Caption, Figure, Ink, InkTip, Item, MindMap, Picture, Point, ShapeKind, Tool } from './model';
 import { moveItems, protectedIds, unlockedIds, withGroups } from './groups';
+import { arrangementUnits, snapMove } from './arrange';
+import type { Guide } from './arrange';
 import { checkImageCapacity } from './archive';
 import { boardGrid, boardPaper, imageAsset, InkPaths, Scene } from './scene';
 import { SceneFrameOutline } from './SceneFrameControls';
@@ -60,6 +62,7 @@ type Props = {
   lasso: boolean;
   brush: Brush;
   drawWithFinger: boolean;
+  snap: boolean;
   selected: string[];
   topicId?: string;
   // Selecting an object selects its whole group.
@@ -166,6 +169,7 @@ export function BoardCanvas(p: Props) {
     touches = useRef(new Map<number, Point>()),
     pens = useRef(new Set<number>());
   const [selectionPreview, setSelectionPreview] = useState<Gesture | null>(null);
+  const [guides, setGuides] = useState<Guide[]>([]);
   const spaceTap = useRef<{ mapId: string; id: string } | null>(null);
   const space = useRef(false),
     [moving, setMoving] = useState(false);
@@ -323,6 +327,7 @@ export function BoardCanvas(p: Props) {
   }
   function resetGesture() {
     gesture.current = null;
+    setGuides([]);
     setSelectionPreview(null);
     setDrop(null);
     setDraft(null);
@@ -787,7 +792,7 @@ export function BoardCanvas(p: Props) {
         : undefined;
       if (!keep) p.select(id, topicId);
       if (id && topicId) focusTopic(id, topicId, false);
-      const movable = unlockedIds(b, keep ? p.selected : id ? withGroups(b, [id]) : []);
+      const movable = new Set(arrangementUnits(b, keep ? p.selected : id ? [id] : []).filter(u => !u.locked).flatMap(u => u.ids));
       const ids = b.items.filter(i => i.kind !== 'edge' && movable.has(i.id)).map(i => i.id);
       // A locked object is selected but stays in place. Dragging over it moves the view instead.
       if (item?.locked) pan();
@@ -930,9 +935,12 @@ export function BoardCanvas(p: Props) {
     const dx = w.x - g.start.x,
       dy = w.y - g.start.y;
     if (g.type === 'move') {
-      g.dx = dx;
-      g.dy = dy;
-      setDraft(gestureChanged(g) ? moveItems(b, g.ids, dx, dy) : null);
+      const snapped = p.snap && !e.altKey ? snapMove(b, g.ids, { x: dx, y: dy }, p.camera.zoom)
+        : { x: dx, y: dy, guides: [] };
+      g.dx = snapped.x;
+      g.dy = snapped.y;
+      setGuides(snapped.guides);
+      setDraft(gestureChanged(g) ? moveItems(b, g.ids, g.dx, g.dy) : null);
       return;
     }
     if (g.type !== 'resize') return;
@@ -1083,6 +1091,14 @@ export function BoardCanvas(p: Props) {
           </>
         )}
         <g transform={`translate(${tx} ${ty}) scale(${z})`}>
+          <g data-snap-guides="" pointerEvents="none" aria-hidden="true">
+            {guides.map(guide => <line key={guide.axis} data-snap-source={guide.source}
+              x1={guide.axis === 'x' ? guide.position : -tx / z}
+              x2={guide.axis === 'x' ? guide.position : (view.w - tx) / z}
+              y1={guide.axis === 'y' ? guide.position : -ty / z}
+              y2={guide.axis === 'y' ? guide.position : (view.h - ty) / z}
+              stroke="#bd4780" strokeWidth={1 / z} strokeDasharray={`${4 / z} ${3 / z}`} />)}
+          </g>
           <Scene
             board={shown}
             interactive={!p.present && !p.sceneFrame}

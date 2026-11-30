@@ -8,7 +8,7 @@ import { paintOrder } from './stacking';
 import { boardFontFamily, captionFont, captionLayout, captionSlant, captionWeight, prepareBoardFonts } from './text-box';
 
 export const boardPaper = '#fefefd';
-export const boardGrid = { size: 24, center: 1.5, radius: 1, color: '#d5d7de' };
+export const boardGrid = { size: 24, center: 0, radius: 1, color: '#d5d7de' };
 const shapeStroke = 2.5;
 const edgeStroke = 2.6;
 const mapLinkStroke = 2.5;
