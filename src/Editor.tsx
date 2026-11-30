@@ -1791,7 +1791,8 @@ export function Editor({
             <div className="canvas-note">
               <span className="active-tool">{activeName}</span>
               <span>
-                {tool !== 'select' ? hints[tool]
+                {tool === 'eraser' && eraser.mode === 'segment' ? 'Arraste para apagar só o trecho de tinta · Desfazer recompõe a passada'
+                  : tool !== 'select' ? hints[tool]
                   : anyLocked ? 'Objeto bloqueado · Ctrl+Shift+L desbloqueia'
                   : topic ? 'Tab cria filho · Enter cria irmão · F2 renomeia · Esc sai do mapa'
                   : chosen.length > 1 ? 'Shift+clique acrescenta ou retira · Ctrl+G agrupa · Esc limpa a seleção'
