@@ -681,7 +681,8 @@ kbd {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.cursor-text {
+.cursor-text,
+.cursor-note {
   cursor: text;
 }
 .tool-rail,
@@ -823,6 +824,18 @@ kbd {
 .text-box-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; min-width: 0; }
 .text-box-controls .icon-button { width: 30px; height: 30px; }
 .text-box-controls .icon-button svg { width: 16px; height: 16px; }
+.note-papers { display: flex; align-items: center; gap: 5px; }
+.note-paper-swatch {
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid;
+  border-radius: 5px;
+  color: #26334b;
+}
+.note-paper-swatch[aria-pressed="true"] { outline: 1.5px solid var(--primary); outline-offset: 1px; }
 .tool-presets {
   display: flex;
   align-items: center;

@@ -1,11 +1,13 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Asset, Board, Bounds, Figure, Ink, Item, MindMap, Point } from './model';
+import type { Asset, Board, Bounds, Figure, Ink, Item, MindMap, Note, Point } from './model';
 import { bounds, edges, inkOpacity, inkTipData, labelLines, layoutMindMap, mindMapChildren, paintedInkBounds, pathData, pressureInkPath, topicFontSize, topicLineHeight } from './model';
 import { imageTypes, MAX_IMAGE, validImage } from './archive';
 import { scenePreviewFrame } from './png-size';
 import type { PngFrame } from './png-size';
 import { paintOrder } from './stacking';
 import { boardFontFamily, captionFont, captionLayout, captionSlant, captionWeight, prepareBoardFonts } from './text-box';
+import type { CaptionContent } from './text-box';
+import { noteLayout, notePapers, noteRadius } from './notes';
 import { appearance, visiblePitch } from './background';
 import type { Background } from './background';
 
@@ -159,8 +161,35 @@ export const InkPaths = memo(function InkPaths({ ink }: { ink: Ink }) {
   );
 });
 
-const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive, editingCaption }: {
-  i: Item; line?: [Point, Point]; url?: string; activeTopic?: string; interactive?: boolean; editingCaption?: boolean;
+function CaptionLines({ content }: { content: CaptionContent & { color: string } }) {
+  return (
+    <text fill={content.color} fontFamily={boardFontFamily} fontSize={content.size}
+      fontWeight={captionWeight(content)} fontStyle={captionSlant(content)} xmlSpace="preserve" pointerEvents="none">
+      {captionLayout(content).lines.map((line, n) => <tspan key={n} x={line.x} y={line.y}>{line.text || ' '}</tspan>)}
+    </text>
+  );
+}
+
+const noteTab = { x: 12, y: 8, w: 28, h: 3 };
+function NoteGlyph({ note, editing }: { note: Note; editing?: boolean }) {
+  const paper = notePapers[note.paper];
+  const { w, h, textX, textY, content } = noteLayout(note);
+  return (
+    <>
+      <rect x={0.5} y={0.5} width={w - 1} height={h - 1} rx={noteRadius} fill={paper.fill} stroke={paper.edge} data-note-paper="" />
+      <rect x={noteTab.x} y={noteTab.y} width={noteTab.w} height={noteTab.h} rx={1.5} fill={paper.edge} pointerEvents="none" />
+      {!editing && <g transform={`translate(${textX} ${textY})`}><CaptionLines content={content} /></g>}
+      {note.ink.map(stroke => (
+        <g key={stroke.id} data-note-ink={stroke.id} transform={`translate(${stroke.x} ${stroke.y})`}>
+          <InkPaths ink={stroke} />
+        </g>
+      ))}
+    </>
+  );
+}
+
+const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive, editingText }: {
+  i: Item; line?: [Point, Point]; url?: string; activeTopic?: string; interactive?: boolean; editingText?: boolean;
 }) {
   if (i.kind === 'mind-map') return <MindMapGlyph map={i} activeTopic={activeTopic} interactive={interactive} />;
   if (i.kind === 'edge') {
@@ -186,22 +215,14 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive, edit
     child = <InkPaths ink={i} />;
   } else if (i.kind === 'image') {
     child = <image href={url} width={i.w} height={i.h} preserveAspectRatio="none" aria-label={i.alt} />;
+  } else if (i.kind === 'note') {
+    child = <NoteGlyph note={i} editing={editingText} />;
   } else if (i.kind === 'text') {
-    const { box, lines } = captionLayout(i);
+    const { box } = captionLayout(i);
     child = (
-      <g visibility={editingCaption ? 'hidden' : undefined}>
+      <g visibility={editingText ? 'hidden' : undefined}>
         <rect x={box.x} y={box.y} width={box.w} height={box.h} fill="transparent" data-text-box="" />
-        <text
-          fill={i.color}
-          fontFamily={boardFontFamily}
-          fontSize={i.size}
-          fontWeight={captionWeight(i)}
-          fontStyle={captionSlant(i)}
-          xmlSpace="preserve"
-          pointerEvents="none"
-        >
-          {lines.map((line, n) => <tspan key={n} x={line.x} y={line.y}>{line.text || ' '}</tspan>)}
-        </text>
+        <CaptionLines content={i} />
       </g>
     );
   } else {
@@ -237,11 +258,11 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive, edit
     </g>
   );
 });
-export function Scene({ board, focusedTopic, interactive, editingCaption }: {
+export function Scene({ board, focusedTopic, interactive, editingText }: {
   board: Board;
   focusedTopic?: { mapId: string; topicId: string };
   interactive: boolean;
-  editingCaption?: string;
+  editingText?: string;
 }) {
   const urls = useImages(board.assets),
     lines = edges(board);
@@ -249,7 +270,7 @@ export function Scene({ board, focusedTopic, interactive, editingCaption }: {
     <>
       {paintOrder(board.items).map((i) => (
         <Glyph
-          editingCaption={editingCaption === i.id}
+          editingText={editingText === i.id}
           key={i.id}
           i={i}
           line={i.kind === 'edge' ? lines.get(i.id) : undefined}
@@ -374,6 +395,48 @@ export function rasterScene(board: RasterBoard, scope?: RasterScope) {
 
 type RasterScene = ReturnType<typeof rasterScene>;
 
+function paintInk(ctx: CanvasRenderingContext2D, ink: Ink) {
+  const outline = pressureInkPath(ink);
+  ctx.globalAlpha = inkOpacity(ink);
+  if (outline) {
+    ctx.fillStyle = ink.color;
+    ctx.fill(new Path2D(outline));
+  } else {
+    ctx.strokeStyle = ink.color;
+    ctx.lineWidth = ink.width;
+    ctx.stroke(new Path2D(pathData(ink) + ' ' + inkTipData(ink)));
+  }
+}
+
+function paintCaption(ctx: CanvasRenderingContext2D, content: CaptionContent & { color: string }, ox = 0, oy = 0) {
+  ctx.fillStyle = content.color;
+  ctx.font = captionFont(content);
+  for (const { text, x, y } of captionLayout(content).lines) ctx.fillText(text, ox + x, oy + y);
+}
+
+function paintNote(ctx: CanvasRenderingContext2D, note: Note) {
+  const { w, h, textX, textY, content } = noteLayout(note);
+  const paper = notePapers[note.paper];
+  ctx.beginPath();
+  ctx.roundRect(0.5, 0.5, w - 1, h - 1, noteRadius);
+  ctx.fillStyle = paper.fill;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = paper.edge;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.roundRect(noteTab.x, noteTab.y, noteTab.w, noteTab.h, 1.5);
+  ctx.fillStyle = paper.edge;
+  ctx.fill();
+  paintCaption(ctx, content, textX, textY);
+  for (const stroke of note.ink) {
+    ctx.save();
+    ctx.translate(stroke.x, stroke.y);
+    paintInk(ctx, stroke);
+    ctx.restore();
+  }
+}
+
 async function paintScene(ctx: CanvasRenderingContext2D, scene: RasterScene) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -398,20 +461,11 @@ async function paintScene(ctx: CanvasRenderingContext2D, scene: RasterScene) {
     ctx.save();
     ctx.translate(i.x, i.y);
     if (i.kind === 'ink') {
-      const outline = pressureInkPath(i);
-      ctx.globalAlpha = inkOpacity(i);
-      if (outline) {
-        ctx.fillStyle = i.color;
-        ctx.fill(new Path2D(outline));
-      } else {
-        ctx.strokeStyle = i.color;
-        ctx.lineWidth = i.width;
-        ctx.stroke(new Path2D(pathData(i) + ' ' + inkTipData(i)));
-      }
+      paintInk(ctx, i);
     } else if (i.kind === 'text') {
-      ctx.fillStyle = i.color;
-      ctx.font = captionFont(i);
-      for (const { text, x, y } of captionLayout(i).lines) ctx.fillText(text, x, y);
+      paintCaption(ctx, i);
+    } else if (i.kind === 'note') {
+      paintNote(ctx, i);
     } else if (i.kind === 'shape') {
       ctx.beginPath();
       if (i.shape === 'terminal') ctx.ellipse(i.w / 2, i.h / 2, i.w / 2, i.h / 2, 0, 0, Math.PI * 2);

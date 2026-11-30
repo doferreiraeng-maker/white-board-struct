@@ -4,13 +4,15 @@ import { pressurePath, pressureProfile } from './ink-pressure.ts';
 import type { InkSample, PressurePoint } from './ink-pressure.ts';
 import { captionLayout, textWidth } from './text-box.ts';
 import type { TextBoxStyle } from './text-box.ts';
+import { noteLayout } from './notes.ts';
+import type { NotePaper } from './notes.ts';
 import type { Background } from './background.ts';
 export type Point = { x: number; y: number };
 export type Camera = Point & { zoom: number };
 export type Bounds = Point & { w: number; h: number };
 export type ShapeKind = 'process' | 'decision' | 'terminal';
 export type InkTip = 'none' | 'arrow' | 'both';
-export type Tool = 'select' | 'hand' | 'pen' | 'marker' | 'eraser' | 'text' | 'shape' | 'connect' | 'mind-map';
+export type Tool = 'select' | 'hand' | 'pen' | 'marker' | 'eraser' | 'text' | 'note' | 'shape' | 'connect' | 'mind-map';
 // Optional in v1 and v2: a reader that ignores them still keeps the whole lesson content.
 // `group` joins objects in a single-level group. `locked` protects an object or every member of a group.
 export type Protection = { group?: string; locked?: boolean };
@@ -27,6 +29,12 @@ export type Ink = Protection & Point & {
   points: InkSample[];
 };
 export type Caption = Protection & Point & TextBoxStyle & { id: string; kind: 'text'; text: string; color: string; size: number };
+export type NoteInk = Omit<Ink, keyof Protection>;
+export type Note = Protection & Point & {
+  id: string; kind: 'note'; paper: NotePaper; w: number; size: number; text: string;
+  /** Each stroke's origin is local to the top-left of this note. */
+  ink: NoteInk[];
+};
 export type Figure = Protection & Bounds & {
   id: string;
   kind: 'shape';
@@ -50,7 +58,7 @@ export type MindMap = Protection & Point & {
   rootId: string;
   topics: MindMapTopic[];
 };
-export type Item = Ink | Caption | Figure | Picture | Edge | MindMap;
+export type Item = Ink | Caption | Note | Figure | Picture | Edge | MindMap;
 export type Asset = { mime: string; bytes: Uint8Array<ArrayBuffer> };
 export type BoardScene = { id: string; title: string; rect: Bounds };
 export type Board = {
@@ -441,6 +449,7 @@ export function edges(board: Pick<Board, 'items'>): Map<string, [Point, Point]> 
     }
   return lines;
 }
+const noteInkBounds = new WeakMap<NoteInk, Bounds>();
 export function bounds(item: Item, lines?: Map<string, [Point, Point]>): Bounds | undefined {
   if (item.kind === 'edge') {
     const pts = lines?.get(item.id);
@@ -470,6 +479,20 @@ export function bounds(item: Item, lines?: Map<string, [Point, Point]>): Bounds 
   if (item.kind === 'text') {
     const { box } = captionLayout(item);
     return { ...box, x: item.x + box.x, y: item.y + box.y };
+  }
+  if (item.kind === 'note') {
+    const { w, h, textX, layout } = noteLayout(item);
+    let left = Math.min(0, textX + layout.box.x), top = 0;
+    let right = Math.max(w, textX + layout.box.x + layout.box.w), bottom = h;
+    for (const stroke of item.ink) {
+      let b = noteInkBounds.get(stroke);
+      if (!b) { b = paintedInkBounds(stroke); noteInkBounds.set(stroke, b); }
+      left = Math.min(left, b.x);
+      top = Math.min(top, b.y);
+      right = Math.max(right, b.x + b.w);
+      bottom = Math.max(bottom, b.y + b.h);
+    }
+    return { x: item.x + left, y: item.y + top, w: right - left, h: bottom - top };
   }
   if (item.kind === 'mind-map') {
     const { box } = layoutMindMap(item);

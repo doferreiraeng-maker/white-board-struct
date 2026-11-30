@@ -49,6 +49,12 @@ As novas caixas começam com 320 pixels de largura e quebram as linhas automatic
 
 Pressione **Enter** com a caixa selecionada ou dê um duplo clique para editar. Durante a escrita, **Enter** quebra a linha, **Ctrl+Enter** (ou **⌘+Enter**) conclui e **Esc** cancela. Você também pode concluir clicando fora do texto. Cada ajuste de largura ou estilo ocupa um passo próprio em **Desfazer**.
 
+### Notas adesivas
+
+Escolha **Nota adesiva** (**N**), selecione uma cor de papel e clique no quadro para escrever. **Ctrl+Enter** confirma a nota, mesmo vazia, e **Esc** cancela a edição. Use **Selecionar** para mover, editar com **Enter** ou duplo clique, ajustar a largura pela alça à direita ou trocar a cor. O papel cresce para acomodar o texto e mantém as quebras manuais. Notas também podem ser selecionadas pelo laço, agrupadas, bloqueadas e duplicadas com **Ctrl+D**.
+
+Quando a caneta ou o marca-texto começa sobre uma nota desbloqueada, o traço fica preso ao papel, mesmo se sair da borda. Mover, copiar ou duplicar a nota leva suas marcas junto. Um traço começado no fundo, ou sobre uma nota bloqueada, pertence ao quadro e não acompanha o papel. Para apagar só uma marca, passe a borracha sobre ela. Excluir a nota e desfazer recupera o papel, o texto e as marcas em um único passo.
+
 ### Estojo de canetas e marca-textos
 
 Em **Estojo**, use **Novo** para guardar a configuração ativa. Você pode editar o nome, a cor e a espessura, mudar a opacidade do marca-texto ou escolher uma ou duas pontas de seta para a caneta. As setas acompanham a direção do traço. Reordene os favoritos para colocar os três mais usados no acesso rápido. O estojo fica salvo no perfil local e não precisa acompanhar o quadro para que os traços mantenham a aparência.
@@ -138,9 +144,9 @@ Se o aplicativo fechar inesperadamente, abra a mesma biblioteca. Em **Rascunhos 
 | Selecionar / mover a vista | V / H |
 | Caneta / marca-texto / borracha | P / M / E |
 | Aplicar os três primeiros favoritos do estojo | 1 / 2 / 3 |
-| Texto / fluxograma / mapa mental / imagem | T / F / G / I |
+| Texto / nota adesiva / fluxograma / mapa mental / imagem | T / N / F / G / I |
 | Encerrar edição de texto | Ctrl+Enter ou clique fora do texto |
-| Editar caixa de texto selecionada | Enter |
+| Editar texto ou nota selecionada | Enter |
 | Mover objeto selecionado | Setas, ou Shift+setas para passos maiores |
 | Acrescentar ou retirar da seleção / selecionar tudo | Shift+clique / Ctrl+A |
 | Agrupar / desagrupar | Ctrl+G / Ctrl+Shift+G |
@@ -177,12 +183,12 @@ Também é possível usar **Abrir arquivo** com uma aula em andamento. O editor 
 
 ### Contrato do formato .wbs
 
-Quadros sem mapas, cenas ou estilos novos continuam no formato **v1**, usado pelo aplicativo 0.1.0. Usamos **v2** para mapas, **v3** para cenas, **v4** para opacidade ou pontas de tinta, **v5** para tinta com pressão e **v6** para caixas de texto formatadas ou de largura fixa. O arquivo usa a versão mais alta exigida por seu conteúdo. O número em `board.json` evolui independentemente da versão do aplicativo.
+Quadros sem mapas, cenas ou estilos novos continuam no formato **v1**, usado pelo aplicativo 0.1.0. Usamos **v2** para mapas, **v3** para cenas, **v4** para opacidade ou pontas de tinta, **v5** para tinta com pressão, **v6** para caixas de texto formatadas ou de largura fixa, **v7** para fundo ou encaixe configurado e **v8** para notas adesivas. O arquivo usa a versão mais alta exigida por seu conteúdo. O número em `board.json` evolui independentemente da versão do aplicativo.
 
 | Entrada do ZIP | Contrato |
 | --- | --- |
 | `card.json` | Primeiro registro, gravado sem compressão. Contém `title`, `count` e uma `preview` opcional em data URL. A biblioteca lê no máximo os primeiros 64 KiB. Um cartão ausente ou ilegível permite listar a aula pelo nome do arquivo. |
-| `board.json` | JSON UTF-8 com `format` igual a `WhiteboardStruct`, `version` de `1` a `7`, `board` e `camera`. O quadro contém `id`, `title`, `created`, `grid`, `items` em ordem de desenho e `assets`, que associa cada ID de mídia ao tipo MIME. Em v7, `background` opcional guarda `style`, `color` e `step`, e `snap` opcional guarda o encaixe. |
+| `board.json` | JSON UTF-8 com `format` igual a `WhiteboardStruct`, `version` de `1` a `8`, `board` e `camera`. O quadro contém `id`, `title`, `created`, `grid`, `items` em ordem de desenho e `assets`, que associa cada ID de mídia ao tipo MIME. A partir de v7, `background` opcional guarda `style`, `color` e `step`, e `snap` opcional guarda o encaixe. |
 | `assets/<id>.<ext>` | Uma entrada por mídia usada. Dois objetos de imagem podem referenciar os mesmos bytes pelo campo `asset`. As extensões são `png`, `jpg`, `webp` e `gif`. |
 
 O leitor v1 aceita a ausência da grade (ligada), da câmera (centro em 0, 0 e zoom de 100%) e do catálogo de mídias (vazio). Uma referência de imagem exige a mídia correspondente. Arestas guardam os IDs das duas formas em `from` e `to`. IDs repetidos, relações sem destino ou valores inválidos impedem a abertura.
@@ -196,6 +202,8 @@ A v4 mantém mapas e cenas e permite aos traços de tinta os campos opcionais `o
 A v5 acrescenta `pressure` opcional em cada ponto de tinta, com valor de 0 a 1. Amostras sem esse campo têm pressão neutra, e um traço sem nenhuma amostra de pressão conserva o desenho de largura fixa. Arquivos v1 a v4 continuam abrindo. Um quadro com pressão exige um leitor v5 para que a largura variável seja preservada. Não se grava a preferência de toque no quadro.
 
 A v6 acrescenta `width` (48 a 20.000 unidades do quadro), `align` (`left`, `center` ou `right`), `bold` e `italic` opcionais a objetos `text`. Sem `width`, a caixa usa a largura da maior linha explícita, como na v0.1.0. O padrão é texto à esquerda, sem negrito nem itálico. A quebra automática é calculada na leitura e nunca modifica o valor de `text`. Arquivos v1 a v5 continuam abrindo sem conversão de largura.
+
+A v8 acrescenta objetos `note`. Cada nota tem `id`, `x`, `y`, largura `w`, `size` do texto, `paper` (`yellow`, `blue`, `green`, `pink` ou `lilac`), `text` e `ink`. A altura é calculada a partir do texto. Os traços de `ink` têm IDs próprios e coordenadas locais à nota, com o mesmo formato de pontos, pressão e estilo da tinta do quadro. Eles não ocupam posições independentes em `items`. Arquivos sem notas continuam usando a versão exigida pelos demais elementos.
 
 Os objetos, exceto as setas, aceitam dois campos opcionais em todas as versões. `group` guarda o ID do grupo de um nível ao qual o objeto pertence. `locked: true` indica um objeto bloqueado. Um leitor que ignore esses campos abre a aula com todo o conteúdo. Por isso, eles não exigem uma nova versão do formato.
 
