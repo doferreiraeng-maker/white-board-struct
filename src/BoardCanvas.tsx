@@ -1084,7 +1084,8 @@ export function BoardCanvas(p: Props) {
                 height={spacing}
                 patternUnits="userSpaceOnUse"
               >
-                <circle cx={boardGrid.center} cy={boardGrid.center} r={boardGrid.radius} fill={boardGrid.color} />
+                {[0, spacing].flatMap(x => [0, spacing].map(y =>
+                  <circle key={`${x}:${y}`} cx={x} cy={y} r={boardGrid.radius} fill={boardGrid.color} />))}
               </pattern>
             </defs>
             <rect width="100%" height="100%" fill="url(#dots)" />

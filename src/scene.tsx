@@ -461,7 +461,10 @@ function paintPaper(ctx: CanvasRenderingContext2D, frame: PngFrame, grid: boolea
   if (!dot) return;
   dot.fillStyle = boardGrid.color;
   dot.beginPath();
-  dot.arc(boardGrid.center, boardGrid.center, boardGrid.radius, 0, Math.PI * 2);
+  for (const x of [0, boardGrid.size]) for (const y of [0, boardGrid.size]) {
+    dot.moveTo(x + boardGrid.radius, y);
+    dot.arc(x, y, boardGrid.radius, 0, Math.PI * 2);
+  }
   dot.fill();
   const pattern = ctx.createPattern(tile, 'repeat');
   if (!pattern) return;
