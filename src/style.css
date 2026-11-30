@@ -864,6 +864,14 @@ kbd {
   font-size: 12px;
 }
 .marker-opacity input { width: 84px; accent-color: var(--primary); }
+.finger-drawing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.finger-drawing input { margin: 0; accent-color: var(--primary); }
 dialog[aria-label="Estojo de ferramentas"] { width: min(720px, calc(100vw - 28px)); }
 .preset-manager { min-width: 0; }
 .preset-help { margin: 0 0 14px; font-size: 14px; }

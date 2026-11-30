@@ -1,5 +1,7 @@
 import { applyPins } from './pinned-layout.ts';
 import { hierarchicalLayout } from './hierarchical-layout.ts';
+import { pressurePath, pressureProfile } from './ink-pressure.ts';
+import type { InkSample, PressurePoint } from './ink-pressure.ts';
 export type Point = { x: number; y: number };
 export type Camera = Point & { zoom: number };
 export type Bounds = Point & { w: number; h: number };
@@ -19,7 +21,7 @@ export type Ink = Protection & Point & {
   opacity?: number;
   /** Optional stroke endpoints, not flowchart connectors. */
   tip?: InkTip;
-  points: Point[];
+  points: InkSample[];
 };
 export type Caption = Protection & Point & { id: string; kind: 'text'; text: string; color: string; size: number };
 export type Figure = Protection & Bounds & {
@@ -351,6 +353,29 @@ function inkTipLines(ink: Ink): [Point, Point, Point][] {
 export function inkTipData(ink: Ink): string {
   return inkTipLines(ink).map(([a, end, b]) => `M ${a.x} ${a.y} L ${end.x} ${end.y} L ${b.x} ${b.y}`).join(' ');
 }
+function pressureInkLines(ink: Ink): PressurePoint[][] | undefined {
+  const profile = pressureProfile(ink.points, ink.width);
+  if (!profile) return;
+  return [profile, ...inkTipLines(ink).map(line => {
+    const radius = (line[1] === ink.points[0] ? profile[0] : profile[profile.length - 1]).radius;
+    return line.map(point => ({ ...point, radius }));
+  })];
+}
+export function pressureInkPath(ink: Ink): string | undefined {
+  return pressureInkLines(ink)?.map(pressurePath).join(' ');
+}
+function pressureInkBounds(ink: Ink): Bounds | undefined {
+  const lines = pressureInkLines(ink);
+  if (!lines) return;
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const line of lines) for (const { x, y, radius } of line) {
+    left = Math.min(left, x - radius);
+    top = Math.min(top, y - radius);
+    right = Math.max(right, x + radius);
+    bottom = Math.max(bottom, y + radius);
+  }
+  return { x: ink.x + left, y: ink.y + top, w: right - left, h: bottom - top };
+}
 export function inkOpacity(ink: Ink): number {
   return ink.opacity ?? (ink.marker ? defaultMarkerOpacity : 1);
 }
@@ -367,6 +392,8 @@ function withInkTips(ink: Ink, left: number, top: number, right: number, bottom:
   return { x: ink.x + left - pad, y: ink.y + top - pad, w: right - left + ink.width, h: bottom - top + ink.width };
 }
 export function paintedInkBounds(ink: Ink): Bounds {
+  const pressure = pressureInkBounds(ink);
+  if (pressure) return pressure;
   let start = ink.points[0];
   let left = start.x, right = start.x, top = start.y, bottom = start.y;
   const extreme = (from: number, control: number, to: number) => {
@@ -429,6 +456,8 @@ export function bounds(item: Item, lines?: Map<string, [Point, Point]>): Bounds 
     };
   }
   if (item.kind === 'ink') {
+    const pressure = pressureInkBounds(item);
+    if (pressure) return pressure;
     let left = Infinity,
       right = -Infinity,
       top = Infinity,

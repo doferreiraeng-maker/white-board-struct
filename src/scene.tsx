@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Asset, Board, Bounds, Figure, Item, MindMap, Point } from './model';
-import { bounds, edges, inkOpacity, inkTipData, labelLines, layoutMindMap, mindMapChildren, paintedInkBounds, pathData, topicFontSize, topicLineHeight } from './model';
+import { bounds, edges, inkOpacity, inkTipData, labelLines, layoutMindMap, mindMapChildren, paintedInkBounds, pathData, pressureInkPath, topicFontSize, topicLineHeight } from './model';
 import { imageTypes, MAX_IMAGE, validImage } from './archive';
 import { scenePreviewFrame } from './png-size';
 import type { PngFrame } from './png-size';
@@ -163,10 +163,11 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive }: {
   let child;
   if (i.kind === 'ink') {
     const d = pathData(i) + ' ' + inkTipData(i);
+    const outline = pressureInkPath(i);
     child = (
       <>
         <path d={d} fill="none" stroke="transparent" strokeWidth={Math.max(12, i.width)} />
-        <path
+        {outline ? <path d={outline} fill={i.color} opacity={inkOpacity(i)} data-pressure-outline="" /> : <path
           d={d}
           fill="none"
           stroke={i.color}
@@ -174,7 +175,7 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive }: {
           opacity={inkOpacity(i)}
           strokeLinecap="round"
           strokeLinejoin="round"
-        />
+        />}
       </>
     );
   } else if (i.kind === 'image') {
@@ -405,10 +406,16 @@ async function paintScene(ctx: CanvasRenderingContext2D, scene: RasterScene) {
     ctx.save();
     ctx.translate(i.x, i.y);
     if (i.kind === 'ink') {
-      ctx.strokeStyle = i.color;
-      ctx.lineWidth = i.width;
+      const outline = pressureInkPath(i);
       ctx.globalAlpha = inkOpacity(i);
-      ctx.stroke(new Path2D(pathData(i) + ' ' + inkTipData(i)));
+      if (outline) {
+        ctx.fillStyle = i.color;
+        ctx.fill(new Path2D(outline));
+      } else {
+        ctx.strokeStyle = i.color;
+        ctx.lineWidth = i.width;
+        ctx.stroke(new Path2D(pathData(i) + ' ' + inkTipData(i)));
+      }
     } else if (i.kind === 'text') {
       ctx.fillStyle = i.color;
       ctx.font = `500 ${i.size}px Barlow, sans-serif`;

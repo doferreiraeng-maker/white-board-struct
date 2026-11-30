@@ -3,6 +3,7 @@ import type { UnzipFileFilter, Zippable } from 'fflate';
 import { minMapFitZoom, defaultGrid, initialCamera, MAX_MIND_MAP_LABEL, MAX_MIND_MAP_TOPICS, mindMapChildren, withBranchSides, usedImageIds } from './model.ts';
 import type { Asset, Board, BoardDocument, BoardScene, Camera, Item, MindMapTopic } from './model.ts';
 import { isSceneRect, MAX_SCENE_TITLE } from './board-scenes.ts';
+import { hasInkPressure } from './ink-pressure.ts';
 
 export const EXT = '.wbs';
 export const MAX_ARCHIVE = 128 * 1024 * 1024;
@@ -26,6 +27,8 @@ const object = (v: unknown): v is Record<string, unknown> =>
 const number = (v: unknown): v is number =>
   typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e13;
 const point = (v: unknown): boolean => object(v) && number(v.x) && number(v.y);
+const inkPoint = (v: unknown): boolean => object(v) && point(v) &&
+  (v.pressure === undefined || (number(v.pressure) && v.pressure >= 0 && v.pressure <= 1));
 const id = (v: unknown): v is string =>
   typeof v === 'string' &&
   /^[a-zA-Z0-9_-]{1,100}$/.test(v) &&
@@ -79,7 +82,7 @@ function isItem(v: unknown): v is Item {
       (v.tip === undefined || v.tip === 'none' || v.tip === 'arrow' || v.tip === 'both') &&
       Array.isArray(v.points) &&
       v.points.length > 0 &&
-      v.points.every(point)
+      v.points.every(inkPoint)
     );
   if (v.kind === 'text') return color(v.color) && string(v.text, 20000) && positive(v.size, 512);
   if (!positive(v.w, 1e10) || !positive(v.h, 1e10)) return false;
@@ -175,11 +178,13 @@ function writeManifest(board: Board, camera: Camera, assets: Record<string, stri
   if (!maps.every(isItem)) throw broken();
   if (scenes && !validScenes(scenes)) throw broken();
   const hasScenes = !!scenes?.length;
+  const version = items.some(item => item.kind === 'ink' && hasInkPressure(item.points)) ? 5
+    : items.some(item => item.kind === 'ink' && (item.opacity !== undefined || item.tip !== undefined)) ? 4
+    : hasScenes ? 3 : maps.length ? 2 : 1;
   const bytes = strToU8(
     JSON.stringify({
       format: FORMAT,
-      version: board.items.some((item) => item.kind === 'ink' && (item.opacity !== undefined || item.tip !== undefined))
-        ? 4 : hasScenes ? 3 : maps.length ? 2 : 1,
+      version,
       board: { id, title, created, grid, items, assets, ...(hasScenes ? { scenes } : {}) },
       camera,
     }),
@@ -243,17 +248,18 @@ function readManifest(raw: Uint8Array) {
   if (!object(manifest) || manifest.format !== FORMAT) throw broken();
   const version = manifest.version;
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) throw broken();
-  if (version === 1 || version === 2 || version === 3 || version === 4) return normalizeManifest(manifest, version);
+  if (version === 1 || version === 2 || version === 3 || version === 4 || version === 5)
+    return normalizeManifest(manifest, version);
   throw new Error(`O formato .wbs v${version} precisa de uma versão mais recente do WhiteboardStruct.`);
 }
 
-function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2 | 3 | 4) {
+function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2 | 3 | 4 | 5) {
   const b = manifest.board;
   if (!object(b)) throw broken();
   const grid = b.grid === undefined ? defaultGrid : b.grid;
   const media = b.assets === undefined ? {} : b.assets;
   const camera = manifest.camera === undefined ? { ...initialCamera } : manifest.camera;
-  const scenes = version === 3 || (version === 4 && b.scenes !== undefined) ? b.scenes : [];
+  const scenes = version === 3 || (version >= 4 && b.scenes !== undefined) ? b.scenes : [];
   if (
     !id(b.id) ||
     !string(b.title, 180) ||
@@ -270,6 +276,7 @@ function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2 | 3
   if (!validScenes(scenes) || (version < 3 && b.scenes !== undefined)) throw broken();
   const items = b.items.map(item => item.kind === 'mind-map' ? withBranchSides(item) : item);
   if (version === 1 && items.some((i) => i.kind === 'mind-map')) throw broken();
+  if (version < 5 && items.some(item => item.kind === 'ink' && hasInkPressure(item.points))) throw broken();
   if (new Set(items.map((i) => i.id)).size !== items.length) throw broken();
   const shapes = new Set(items.filter((i) => i.kind === 'shape').map((i) => i.id));
   if (items.some((i) => i.kind === 'edge' && (!shapes.has(i.from) || !shapes.has(i.to)))) throw broken();

@@ -13,6 +13,8 @@ import { branchMaps, descendants, graftBranch, moveBranch } from './map-branches
 import type { Placement } from './map-branches';
 import { clipboardText, pasteSelection, readClipboardText } from './selection-clipboard';
 import { useSelectionClipboard } from './use-selection-clipboard';
+import { contactPressure } from './ink-pressure';
+import { penEraser } from './pen-input';
 
 const branchPrefix = 'WhiteboardStruct/branch-v1:';
 let localBranch = '';
@@ -55,6 +57,7 @@ type Props = {
   setTool: (v: Tool) => void;
   lasso: boolean;
   brush: Brush;
+  drawWithFinger: boolean;
   selected: string[];
   topicId?: string;
   // Selecting an object selects its whole group.
@@ -134,7 +137,8 @@ export function BoardCanvas(p: Props) {
   const frameEditing = !!p.sceneFrame;
   const [view, setView] = useState({ w: 1000, h: 600 });
   const gesture = useRef<Gesture | null>(null),
-    touches = useRef(new Map<number, Point>());
+    touches = useRef(new Map<number, Point>()),
+    pens = useRef(new Set<number>());
   const [selectionPreview, setSelectionPreview] = useState<Gesture | null>(null);
   const spaceTap = useRef<{ mapId: string; id: string } | null>(null);
   const space = useRef(false),
@@ -300,6 +304,7 @@ export function BoardCanvas(p: Props) {
   }
   function cancel() {
     touches.current.clear();
+    pens.current.clear();
     resetGesture();
     editTo(null);
     setSource(null);
@@ -520,8 +525,10 @@ export function BoardCanvas(p: Props) {
       spaceTap.current = null;
       space.current = false;
       touches.current.clear();
+      pens.current.clear();
       resetGesture();
     };
+    const visibility = () => { if (document.hidden) blur(); };
     const paste = (e: ClipboardEvent) => {
       const fromCanvas = e.target === pasteTarget.current;
       if (
@@ -567,11 +574,13 @@ export function BoardCanvas(p: Props) {
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', blur);
+    document.addEventListener('visibilitychange', visibility);
     window.addEventListener('paste', paste);
     return () => {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', blur);
+      document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('paste', paste);
     };
   });
@@ -587,10 +596,22 @@ export function BoardCanvas(p: Props) {
     setDraft(removeItems(b, g.ids));
   }
   function pointerDown(e: ReactPointerEvent<SVGSVGElement>) {
-    spaceTap.current = null;
-    const stylusLasso = e.pointerType === 'pen' && (e.button === 2 || (e.buttons & 2) !== 0);
-    if (e.button !== 0 && e.button !== 1 && !stylusLasso) return;
+    const touch = e.pointerType === 'touch', stylus = e.pointerType === 'pen';
+    const stylusEraser = penEraser(e);
+    const stylusLasso = stylus && !stylusEraser && (e.button === 2 || (e.buttons & 2) !== 0);
+    if (e.button !== 0 && e.button !== 1 && !stylusLasso && !stylusEraser) return;
     e.preventDefault();
+    if (touch && !p.drawWithFinger && pens.current.size) return;
+    if (stylus) {
+      pens.current.add(e.pointerId);
+      if (!p.drawWithFinger && touches.current.size) {
+        const previous = gesture.current;
+        if (previous && (previous.type === 'pinch' || touches.current.has(previous.id))) resetGesture();
+        // Do not re-activate fingers already resting on the surface after the pen lifts.
+        touches.current.clear();
+      }
+    }
+    spaceTap.current = null;
     finishEdit();
     area.current?.focus({ preventScroll: true });
     const pos = { x: e.clientX, y: e.clientY },
@@ -601,8 +622,8 @@ export function BoardCanvas(p: Props) {
       node.closest('[data-lock-for]')?.getAttribute('data-lock-for') ?? null,
       item = b.items.find((i) => i.id === id);
     e.currentTarget.setPointerCapture(e.pointerId);
-    if (e.pointerType === 'touch') touches.current.set(e.pointerId, pos);
-    if (touches.current.size >= 2) {
+    if (touch) touches.current.set(e.pointerId, pos);
+    if (touch && touches.current.size >= 2) {
       const [a, b] = [...touches.current.values()];
       setDraft(null);
       setFrameDraft(undefined);
@@ -618,7 +639,9 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (gesture.current) return;
-    if (p.present || space.current || e.button === 1 || (p.sceneFrame ? p.sceneFrame.pan : p.tool === 'hand' && !stylusLasso)) {
+    const touchPan = touch && !p.drawWithFinger && (p.tool === 'pen' || p.tool === 'marker');
+    const hand = p.tool === 'hand' && !stylusLasso && !stylusEraser;
+    if (p.present || space.current || e.button === 1 || (p.sceneFrame ? p.sceneFrame.pan : hand || touchPan)) {
       gesture.current = { type: 'pan', id: e.pointerId, at: pos, cam: camera.current };
       setMoving(true);
       return;
@@ -630,12 +653,19 @@ export function BoardCanvas(p: Props) {
         edit: grip && rect ? { grip, rect } : undefined };
       return;
     }
-    if (stylusLasso && !p.present) {
+    if (stylusLasso) {
       const nextGesture: Gesture = {
         type: 'lasso', id: e.pointerId, start: w, points: [w], shift: e.shiftKey, temporary: true,
       };
       gesture.current = nextGesture;
       setSelectionPreview(nextGesture);
+      return;
+    }
+    if (stylusEraser || p.tool === 'eraser') {
+      const g: Gesture = { type: 'erase', id: e.pointerId, ids: new Set(), warned: false };
+      gesture.current = g;
+      erase(id, g);
+      p.select(null);
       return;
     }
     const toggle = node.closest('[data-toggle-topic]')?.getAttribute('data-toggle-topic');
@@ -696,11 +726,12 @@ export function BoardCanvas(p: Props) {
     }
     if (p.tool === 'pen' || p.tool === 'marker') {
       const marker = p.tool === 'marker',
+        pressure = stylus && !marker ? contactPressure(e.pressure) : undefined,
         ink: Ink = {
           id: uid(),
           kind: 'ink',
           ...w,
-          points: [{ x: 0, y: 0 }],
+          points: [{ x: 0, y: 0, ...(pressure !== undefined ? { pressure } : {}) }],
           width: p.brush.width * (marker ? 4 : 1),
           color: p.brush.color,
           marker,
@@ -710,13 +741,6 @@ export function BoardCanvas(p: Props) {
       p.select(null);
       gesture.current = { type: 'ink', id: e.pointerId, item: ink };
       setDraft({ ...b, items: [...b.items, ink] });
-      return;
-    }
-    if (p.tool === 'eraser') {
-      const g: Gesture = { type: 'erase', id: e.pointerId, ids: new Set(), warned: false };
-      gesture.current = g;
-      erase(id, g);
-      p.select(null);
       return;
     }
     if (p.tool === 'text') {
@@ -764,6 +788,8 @@ export function BoardCanvas(p: Props) {
     }
   }
   function pointerMove(e: ReactPointerEvent<SVGSVGElement>) {
+    if (e.pointerType === 'touch' &&
+        (!touches.current.has(e.pointerId) || (!p.drawWithFinger && pens.current.size))) return;
     const pos = { x: e.clientX, y: e.clientY };
     pointer.current = pos;
     if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, pos);
@@ -813,11 +839,15 @@ export function BoardCanvas(p: Props) {
       w = toWorld(pos);
     if (g.type === 'ink') {
       const samples = e.nativeEvent.getCoalescedEvents?.() ?? [];
+      const pen = e.pointerType === 'pen' && !g.item.marker;
       for (const point of samples.length ? samples : [e.nativeEvent]) {
         const v = toWorld({ x: point.clientX, y: point.clientY }),
-          q = { x: v.x - g.item.x, y: v.y - g.item.y };
-        const last = g.item.points[g.item.points.length - 1];
+          pressure = pen ? contactPressure(point.pressure) : undefined,
+          style = pressure !== undefined ? { pressure } : {},
+          q = { x: v.x - g.item.x, y: v.y - g.item.y, ...style };
+        const index = g.item.points.length - 1, last = g.item.points[index];
         if (Math.hypot(q.x - last.x, q.y - last.y) * camera.current.zoom >= 0.7) g.item.points.push(q);
+        else if (pen && pressure !== last.pressure) g.item.points[index] = { x: last.x, y: last.y, ...style };
       }
       setDraft({ ...b, items: [...b.items, { ...g.item }] });
       return;
@@ -847,6 +877,7 @@ export function BoardCanvas(p: Props) {
     setDraft(g.item === i ? null : changeItem(b, g.item));
   }
   function pointerUp(e: ReactPointerEvent<SVGSVGElement>, cancelled = false) {
+    pens.current.delete(e.pointerId);
     const wasTouch = touches.current.delete(e.pointerId);
     const g = gesture.current;
     if (!g || (g.type === 'pinch' ? !wasTouch : g.id !== e.pointerId)) return;

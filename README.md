@@ -23,6 +23,14 @@ Em **Estojo**, use **Novo** para guardar a configuração ativa. Você pode edit
 
 Clique nos três atalhos numerados ou pressione **1**, **2** e **3** para trocar de ferramenta e estilo. Na apresentação, as mesmas teclas selecionam o favorito sem marcar o quadro nem atrapalhar as teclas do roteiro e do laser. Editar o estojo não altera os traços existentes.
 
+### Escrever com caneta digital
+
+A caneta varia a espessura do traço conforme a pressão informada pelo dispositivo. Mouse, toque e canetas sem pressão útil continuam com espessura fixa. O marca-texto mantém a largura do estojo. O contorno do traço também aparece nas miniaturas e no PNG.
+
+Desmarque **Desenhar com o dedo** nas opções de caneta ou marca-texto se você apoia a palma na tela. Fora do contato da caneta, um dedo move a vista e dois fazem pinça. Com a caneta em contato, toques na área do quadro não iniciam traço nem deslocam a câmera. Dedos que já estavam apoiados precisam sair da tela antes de voltar a navegar. A escolha fica no perfil local.
+
+Se o dispositivo informar uma ponta apagadora, vire a caneta para apagar e volte à ponta para escrever com o mesmo favorito. O botão lateral continua acionando o laço. A borracha da barra funciona também quando o hardware não informa uma ponta apagadora. [Como conferir os eventos da sua caneta](docs/TESTE-CANETA.md)
+
 ### Organizar um roteiro com cenas
 
 Enquadre um trecho do quadro, abra **Cenas** junto aos controles de zoom e clique em **Capturar vista atual**. Dê um nome ao trecho, como **Enunciado**, **Resolução** ou **Revisão**. Clique no nome da cena para voltar à região salva, mesmo em uma janela de outra proporção.
@@ -128,12 +136,12 @@ Também é possível usar **Abrir arquivo** com uma aula em andamento. O editor 
 
 ### Contrato do formato .wbs
 
-Quadros sem mapas mentais, cenas ou estilos de tinta novos são gravados no formato **v1**, usado pela versão 0.1.0 do aplicativo. Quadros com mapas mas sem cenas usam o formato **v2**. Quadros com cenas usam **v3**. Quadros com opacidade personalizada ou pontas de seta na tinta usam **v4**. O número em `board.json` identifica a estrutura dos dados e evolui independentemente da versão do aplicativo.
+Quadros sem mapas, cenas ou estilos novos continuam no formato **v1**, usado pelo aplicativo 0.1.0. Usamos **v2** para mapas, **v3** para cenas, **v4** para opacidade ou pontas de tinta e **v5** para tinta com pressão. O arquivo usa a versão mais alta exigida por seu conteúdo. O número em `board.json` evolui independentemente da versão do aplicativo.
 
 | Entrada do ZIP | Contrato |
 | --- | --- |
 | `card.json` | Primeiro registro, gravado sem compressão. Contém `title`, `count` e uma `preview` opcional em data URL. A biblioteca lê no máximo os primeiros 64 KiB. Um cartão ausente ou ilegível permite listar a aula pelo nome do arquivo. |
-| `board.json` | JSON UTF-8 com `format` igual a `WhiteboardStruct`, `version` igual a `1`, `2`, `3` ou `4`, `board` e `camera`. O quadro contém `id`, `title`, `created`, `grid`, `items` em ordem de desenho e `assets`, que associa cada ID de mídia ao tipo MIME. |
+| `board.json` | JSON UTF-8 com `format` igual a `WhiteboardStruct`, `version` de `1` a `5`, `board` e `camera`. O quadro contém `id`, `title`, `created`, `grid`, `items` em ordem de desenho e `assets`, que associa cada ID de mídia ao tipo MIME. |
 | `assets/<id>.<ext>` | Uma entrada por mídia usada. Dois objetos de imagem podem referenciar os mesmos bytes pelo campo `asset`. As extensões são `png`, `jpg`, `webp` e `gif`. |
 
 O leitor v1 aceita a ausência da grade (ligada), da câmera (centro em 0, 0 e zoom de 100%) e do catálogo de mídias (vazio). Uma referência de imagem exige a mídia correspondente. Arestas guardam os IDs das duas formas em `from` e `to`. IDs repetidos, relações sem destino ou valores inválidos impedem a abertura.
@@ -143,6 +151,8 @@ A v2 mantém o envelope do pacote e acrescenta o objeto `mind-map` em `board.ite
 A v3 acrescenta `board.scenes`. Cada cena tem um `id` único no roteiro, um `title` de até 180 caracteres e um retângulo `rect` no quadro, com `x`, `y`, `w` e `h`. A ordem do vetor é a ordem do roteiro. As regiões podem se sobrepor e não contêm cópias nem referências a objetos do quadro. Quadros v1 e v2 abrem com a lista vazia. A versão v3 evita que um leitor antigo descarte o roteiro ao salvar a aula.
 
 A v4 mantém mapas e cenas e permite aos traços de tinta os campos opcionais `opacity` (0,05 a 1) e `tip` (`none`, `arrow` ou `both`). Quando ausentes, a aparência preserva o padrão anterior: marca-texto a 35%, caneta a 100% e sem pontas. Arquivos v1, v2 e v3 continuam abrindo sem alteração. Uma edição com opacidade personalizada ou ponta de seta é gravada como v4 para impedir que uma versão anterior descarte o novo estilo ao salvar.
+
+A v5 acrescenta `pressure` opcional em cada ponto de tinta, com valor de 0 a 1. Amostras sem esse campo têm pressão neutra, e um traço sem nenhuma amostra de pressão conserva o desenho de largura fixa. Arquivos v1 a v4 continuam abrindo. Um quadro com pressão exige um leitor v5 para que a largura variável seja preservada. Não se grava a preferência de toque no quadro.
 
 Os objetos, exceto as setas, aceitam dois campos opcionais em todas as versões. `group` guarda o ID do grupo de um nível ao qual o objeto pertence. `locked: true` indica um objeto bloqueado. Um leitor que ignore esses campos abre a aula com todo o conteúdo. Por isso, eles não exigem uma nova versão do formato.
 

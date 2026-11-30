@@ -22,6 +22,7 @@ from scenes_smoke import check_scene_previews, check_scenes
 from scene_frames_smoke import check_scene_frames
 from presentation_smoke import check_free_presentation, check_scene_presentation
 from presets_smoke import check_presets
+from pen_smoke import check_palm_and_eraser, check_pressure_ink
 from laser_smoke import check_laser_fullscreen, check_laser_presentation
 from activation_smoke import check_activation_queue
 from conflicts_smoke import check_file_conflicts, check_folder_conflicts
@@ -507,6 +508,8 @@ def main():
             check_scene_presentation(browser, url, Path(tmp))
             check_free_presentation(browser, url)
             check_presets(browser, url, Path(tmp))
+            check_pressure_ink(browser, url, Path(tmp))
+            check_palm_and_eraser(browser, url)
             check_laser_presentation(browser, url, Path(tmp))
             check_laser_fullscreen(browser, url)
             check_workspace_switching(browser, url)
