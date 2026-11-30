@@ -18,6 +18,7 @@ import type { Placement } from './map-branches';
 import { clipboardText, pasteSelection, readClipboardText } from './selection-clipboard';
 import { useSelectionClipboard } from './use-selection-clipboard';
 import { contactPressure } from './ink-pressure';
+import { eraseSegments } from './segment-eraser';
 import { penEraser } from './pen-input';
 import type { PresentationTool } from './presentation-annotations';
 import { boardFontFamily, captionLayout, captionSlant, captionWeight, clampTextBoxWidth, textBoxDefaultWidth, textBoxMaxLength } from './text-box';
@@ -67,6 +68,7 @@ type Props = {
   brush: Brush;
   noteStyle: Pick<Note, 'paper' | 'size'>;
   drawWithFinger: boolean;
+  eraser: { mode: 'object' | 'segment'; diameter: number };
   snap: boolean;
   selected: string[];
   topicId?: string;
@@ -86,6 +88,7 @@ type Props = {
   api: Ref<CanvasActions>;
 };
 type Gesture =
+  | { type: 'erase-segment'; id: number; base: Board; board: Board; at: Point; radius: number }
   | { type: 'pan'; id: number; at: Point; cam: Camera }
   | { type: 'pinch'; at: Point; distance: number; cam: Camera }
   | { type: 'ink'; id: number; item: Ink; note?: Note }
@@ -114,6 +117,7 @@ type FrameGesture = Extract<Gesture, { type: 'scene-frame' }>;
 type Edit = { item: Caption | Note | Figure; value: string; fresh: boolean };
 const editValue = (edit: Edit) => edit.item.kind === 'shape' ? edit.value.trimEnd() : edit.value;
 function gestureChanged(g: Gesture | null): boolean {
+  if (g?.type === 'erase-segment') return g.board !== g.base;
   if (g?.type === 'selectRect' || g?.type === 'lasso') return false;
   if (g?.type === 'erase') return g.ids.size > 0 || g.marks.size > 0;
   if (g?.type === 'move') return g.dx !== 0 || g.dy !== 0;
@@ -174,6 +178,7 @@ export function BoardCanvas(p: Props) {
     touches = useRef(new Map<number, Point>()),
     pens = useRef(new Set<number>());
   const [selectionPreview, setSelectionPreview] = useState<Gesture | null>(null);
+  const [eraserAt, setEraserAt] = useState<Point>();
   const [guides, setGuides] = useState<Guide[]>([]);
   const spaceTap = useRef<{ mapId: string; id: string } | null>(null);
   const space = useRef(false),
@@ -348,6 +353,7 @@ export function BoardCanvas(p: Props) {
   }
   function withGesture(b: Board, g: Gesture | null): Board {
     if (!g || !gestureChanged(g)) return b;
+    if (g.type === 'erase-segment') return g.board;
     if (g.type === 'selectRect' || g.type === 'lasso') return b;
     if (g.type === 'ink') return g.note ? appendNoteInk(b, g.note.id, g.item) : { ...b, items: [...b.items, g.item] };
     if (g.type === 'erase') return eraseNoteInk(removeItems(b, g.ids), g.marks);
@@ -762,6 +768,15 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (stylusEraser || p.tool === 'eraser') {
+      if (p.eraser.mode === 'segment') {
+        const radius = p.eraser.diameter / 2;
+        gesture.current = { type: 'erase-segment', id: e.pointerId, base: b,
+          board: eraseSegments(b, w, w, radius), at: w, radius };
+        setEraserAt(w);
+        setDraft(withGesture(b, gesture.current));
+        p.select(null);
+        return;
+      }
       const g: Gesture = { type: 'erase', id: e.pointerId, ids: new Set(), marks: new Map(), warned: false };
       gesture.current = g;
       erase(node, g);
@@ -891,6 +906,7 @@ export function BoardCanvas(p: Props) {
         (!touches.current.has(e.pointerId) || (!p.drawWithFinger && pens.current.size))) return;
     const pos = { x: e.clientX, y: e.clientY };
     pointer.current = pos;
+    if (p.tool === 'eraser' || gesture.current?.type === 'erase-segment') setEraserAt(toWorld(pos));
     if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, pos);
     const g = gesture.current;
     if (!g) return;
@@ -907,6 +923,16 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (g.id !== e.pointerId) return;
+    if (g.type === 'erase-segment') {
+      const samples = e.nativeEvent.getCoalescedEvents?.() ?? [];
+      for (const sample of samples.length ? samples : [e.nativeEvent]) {
+        const at = toWorld({ x: sample.clientX, y: sample.clientY });
+        g.board = eraseSegments(g.board, g.at, at, g.radius);
+        g.at = at;
+      }
+      setDraft(g.board === g.base ? null : g.board);
+      return;
+    }
     if (g.type === 'selectRect' || g.type === 'lasso') {
       const point = toWorld(pos);
       if (Math.hypot(point.x - g.points.at(-1)!.x, point.y - g.points.at(-1)!.y) > 2 / camera.current.zoom)
@@ -997,6 +1023,11 @@ export function BoardCanvas(p: Props) {
     const wasTouch = touches.current.delete(e.pointerId);
     const g = gesture.current;
     if (!g || (g.type === 'pinch' ? !wasTouch : g.id !== e.pointerId)) return;
+    if (g.type === 'erase-segment' && !cancelled) {
+      const at = toWorld({ x: e.clientX, y: e.clientY });
+      g.board = eraseSegments(g.board, g.at, at, g.radius);
+      g.at = at;
+    }
     if (g.type === 'scene-frame') {
       const rect = !cancelled && frameAt(g, toWorld({ x: e.clientX, y: e.clientY }), camera.current.zoom);
       resetGesture();
@@ -1084,6 +1115,7 @@ export function BoardCanvas(p: Props) {
         onPointerCancel={(e) => pointerUp(e, true)}
         onLostPointerCapture={(e) => pointerUp(e, true)}
         onPointerLeave={() => {
+          setEraserAt(undefined);
           pointer.current = null;
         }}
         onClick={(e) => {
@@ -1131,6 +1163,9 @@ export function BoardCanvas(p: Props) {
                 : undefined
             }
           />
+          {eraserAt && !p.present && (p.tool === 'eraser' || gesture.current?.type === 'erase-segment') &&
+            <circle data-eraser-cursor="" cx={eraserAt.x} cy={eraserAt.y} r={p.eraser.diameter / 2}
+              fill="#ffffff44" stroke="#bd4780" strokeWidth={1 / z} pointerEvents="none" />}
           {p.annotations && <g data-presentation-ink-layer="" aria-hidden="true">
             {(annotationDraft ?? p.annotations.strokes).map(ink => (
               <g key={ink.id} data-presentation-annotation={ink.id} transform={`translate(${ink.x} ${ink.y})`}>
