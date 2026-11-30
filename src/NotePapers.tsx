@@ -2,9 +2,9 @@ import { Check } from 'lucide-react';
 import { notePapers } from './notes';
 import type { NotePaper } from './notes';
 
-export function NotePapers({ value, onChange }: { value: NotePaper; onChange(paper: NotePaper): void }) {
+export function NotePapers({ inserting, value, onChange }: { inserting: boolean; value: NotePaper; onChange(paper: NotePaper): void }) {
   return (
-    <div className="note-papers" role="group" aria-label="Cor do papel da nota">
+    <div className="note-papers" role="group" aria-label={inserting ? 'Cor do papel da próxima nota' : 'Cor do papel da nota'}>
       {(Object.keys(notePapers) as NotePaper[]).map(paper => {
         const { fill, edge, label } = notePapers[paper];
         return (

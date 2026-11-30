@@ -371,7 +371,7 @@ export function Editor({
   const anyLocked = members.some((i) => i.locked);
   const editable = item && item.kind !== 'edge' && !item.locked ? item : undefined;
   const activeCaption = (tool === 'select' || tool === 'text') && editable?.kind === 'text' ? editable : undefined;
-  const activeNote = (tool === 'select' || tool === 'note') && editable?.kind === 'note' ? editable : undefined;
+  const activeNote = tool === 'select' && editable?.kind === 'note' ? editable : undefined;
   const wholeGroup = groupOf(board, selection);
   const canGroup = members.length >= 2 && !anyLocked && !wholeGroup;
   const canUngroup = members.some((i) => i.group) && !anyLocked;
@@ -1269,8 +1269,7 @@ export function Editor({
     change({ ...b, items: b.items.map(i => i === caption ? next : i) });
   }
   function formatNote(style: Partial<typeof noteStyle>) {
-    setNoteStyle(previous => ({ ...previous, ...style }));
-    if (!activeNote) return;
+    if (!activeNote) { setNoteStyle(previous => ({ ...previous, ...style })); return; }
     canvas.current?.finish();
     const b = current();
     change({ ...b, items: b.items.map(i => i.id === activeNote.id && i.kind === 'note' && !i.locked ? { ...i, ...style } : i) });
@@ -1619,7 +1618,8 @@ export function Editor({
                   </label>
                 )}
                 {activeCaption && <TextBoxControls caption={activeCaption} onChange={formatCaption} />}
-                {showNote && <NotePapers value={activeNote?.paper ?? noteStyle.paper} onChange={paper => formatNote({ paper })} />}
+                {showNote && <NotePapers inserting={tool === 'note'} value={activeNote?.paper ?? noteStyle.paper}
+                  onChange={paper => formatNote({ paper })} />}
                 {tool === 'select' && editable?.kind === 'mind-map' && item?.kind === 'mind-map' && topic && (
                   <div className="shape-choices topic-choices" role="group" aria-label="Ações do tópico">
                     <button

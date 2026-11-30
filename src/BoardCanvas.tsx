@@ -322,7 +322,7 @@ export function BoardCanvas(p: Props) {
     editTo(null);
     if (next !== b) {
       p.change(next);
-      if (e.fresh) p.select(e.item.id);
+      if (e.fresh) p.select(e.item.kind === 'note' ? null : e.item.id);
     }
   }
   function begin(item: Caption | Note | Figure, fresh = false) {
@@ -1034,7 +1034,7 @@ export function BoardCanvas(p: Props) {
   const editingNote = noteDraft && noteLayout(noteDraft);
   const captionGrip = !source && selected?.kind === 'text' && !selected.locked && (p.tool === 'select' || p.tool === 'text')
     ? captionLayout(selected) : undefined;
-  const noteGrip = !source && selected?.kind === 'note' && !selected.locked && (p.tool === 'select' || p.tool === 'note')
+  const noteGrip = !source && selected?.kind === 'note' && !selected.locked && p.tool === 'select'
     ? noteLayout(selected) : undefined;
   const sceneOutline = p.sceneFrame ? frameDraft ?? p.sceneFrame.rect : undefined;
   const annotationTool = p.annotations?.tool;

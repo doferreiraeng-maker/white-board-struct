@@ -75,7 +75,6 @@ def check_notes(browser, url, output):
         expect(undo).to_be_disabled()
 
         def add(paper, x, y, text, paste=False):
-            canvas.press("n")
             button(page, "Nota " + paper).click()
             page.mouse.click(x, y)
             expect(field).to_be_focused()
@@ -95,6 +94,9 @@ def check_notes(browser, url, output):
         c_id = add("rosa", 815, 635, "")
         expect(notes).to_have_count(3)
         a, b, c = (canvas.locator(f'[data-item="{id}"]') for id in (a_id, b_id, c_id))
+        expect(a.locator("[data-note-paper]")).to_have_attribute("fill", "#fff1b8")
+        expect(b.locator("[data-note-paper]")).to_have_attribute("fill", "#dceefb")
+        expect(c.locator("[data-note-paper]")).to_have_attribute("fill", "#fbe2eb")
         paper = b.locator("[data-note-paper]")
         assert float(paper.get_attribute("height")) > float(c.locator("[data-note-paper]").get_attribute("height"))
         assert "".join(b.locator("tspan").all_text_contents()).replace("\u00a0", "") == LONG.replace("\n", "")
