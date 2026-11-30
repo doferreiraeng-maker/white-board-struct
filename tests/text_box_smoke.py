@@ -35,6 +35,8 @@ def pixels_by_row(receiver, data, baselines, scale):
             for (let x = 0; x < w; x++) {
               const i = 4 * (y * w + x);
               if (px[i+3] < 90 || px[i] > 170 || px[i+1] > 170) continue;
+              // Count blue text, excluding the neutral grid now included in previews.
+              if (px[i+2] - px[i] < 40 || px[i+2] - px[i+1] < 25) continue;
               n++; left = Math.min(left, x); right = Math.max(right, x);
             }
           }

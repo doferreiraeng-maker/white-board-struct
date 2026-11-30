@@ -1,6 +1,7 @@
 import { bounds, contentBounds } from './model.ts';
 import type { Board, Bounds, Point } from './model.ts';
 import { moveItems, withGroups } from './groups.ts';
+import { appearance } from './background.ts';
 
 export const gridStep = 24;
 export type ArrangeAction = 'left' | 'centerX' | 'right' | 'top' | 'centerY' | 'bottom' | 'spaceX' | 'spaceY';
@@ -58,7 +59,7 @@ export function arrange(board: Board, ids: Iterable<string>, action: ArrangeActi
 }
 
 export type Guide = { axis: 'x' | 'y'; position: number; source: 'object' | 'grid' };
-export function snapMove(board: Board, ids: Iterable<string>, delta: Point, zoom: number, step = gridStep) {
+export function snapMove(board: Board, ids: Iterable<string>, delta: Point, zoom: number, step = appearance(board).step) {
   const chosen = new Set(withGroups(board, ids));
   const moving = arrangementUnits(board, chosen).filter(u => !u.locked).flatMap(u => u.ids);
   const box = contentBounds(board.items.filter(i => moving.includes(i.id)));

@@ -75,6 +75,8 @@ import type { Board, BoardScene, Bounds, Camera, Ink, MindMap, Point, ShapeKind,
 import { groupItems, groupOf, moveItems, setLocked, ungroupItems, unlockedIds, withGroups } from './groups';
 import { arrange, arrangeLabels, arrangementUnits } from './arrange';
 import type { ArrangeAction } from './arrange';
+import { appearance } from './background';
+import { BackgroundDialog } from './BackgroundDialog';
 import { reorderStack, stackingLabels } from './stacking';
 import type { StackAction } from './stacking';
 import { createHistory, hasUnsavedContent, markSaved, record, step } from './history';
@@ -235,7 +237,8 @@ export function Editor({
   const [selection, setSelection] = useState<string[]>([]),
     [selectedTopic, setSelectedTopic] = useState<string>(),
     [help, setHelp] = useState(false);
-  const [snap, setSnap] = useState(false);
+  const [backgroundOpen, setBackgroundOpen] = useState(false);
+  const snap = !!board.snap;
   const [presentation, setPresentation] = useState<PresentationView>();
   const [presentationTool, setPresentationTool] = useState<PresentationTool>('move');
   const [annotations, setAnnotations] = useState(createAnnotations);
@@ -1788,12 +1791,12 @@ export function Editor({
           {!present && !sceneFrame && (
             <>
               <button type="button" className="text-button" aria-pressed={snap}
-                title="Encaixar bordas, centros e grade de 24 unidades. Alt suspende durante o arraste."
-                onClick={() => setSnap(!snap)}>Encaixe {snap ? 'ligado' : 'desligado'}</button>
+                title="Encaixar bordas, centros e grade no passo do fundo. Alt suspende durante o arraste."
+                onClick={() => change({ ...current(), snap: !snap })}>Encaixe {snap ? 'ligado' : 'desligado'}</button>
               <IconButton
-                label="Ativar ou desativar grade"
+                label="Fundo do quadro"
                 active={board.grid}
-                onClick={() => change({ ...current(), grid: !current().grid })}
+                onClick={() => { canvas.current?.finish(); setBackgroundOpen(true); }}
               >
                 <Grid2X2 />
               </IconButton>
@@ -1866,6 +1869,8 @@ export function Editor({
       {annotationExit && <AnnotationExitDialog count={annotations.strokes.length} error={annotationExit.error}
         onReturn={returnToPresentation} onDiscard={finishPresentation} onKeep={keepAnnotations} />}
       {presetsOpen && <PresetManager presets={presets} onChange={updatePresets} onClose={() => setPresetsOpen(false)} brush={brush} tool={tool === 'marker' ? 'marker' : 'pen'} />}
+      {backgroundOpen && <BackgroundDialog initial={appearance(board)} onClose={() => setBackgroundOpen(false)}
+        onApply={background => { change({ ...current(), background, grid: background.style !== 'plain' }); setBackgroundOpen(false); canvas.current?.focus(); }} />}
       {help && (
         <Modal title="Atalhos do quadro" onClose={() => setHelp(false)}>
           <div className="shortcut-list">

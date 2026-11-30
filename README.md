@@ -11,7 +11,20 @@ As setas continuam vinculadas às formas. Uma ação de desfazer restaura o arra
 **Encaixe** é opcional: durante o arraste mostra bordas, centros e grade em guias
 temporárias, sem acrescentar objetos ao arquivo. A tolerância é de seis pixels de
 tela, convertida pelo zoom; **Alt** suspende o encaixe durante o gesto. A grade usa
-passo de 24 unidades do quadro, independentemente da câmera.
+passo do fundo (24 unidades por padrão), independentemente da câmera.
+
+### Fundos do quadro
+
+No botão **Fundo do quadro**, escolha liso, pautado, pontilhado ou quadriculado,
+cor da superfície e passo de 4 a 512 unidades do documento. A amostra permite
+conferir antes de aplicar; Cancelar conserva o fundo atual. Fundo e preferência
+de encaixe são salvos no `.wbs` v7, inclusive nas miniaturas e na exportação PNG
+com fundo do quadro. Os leitores antigos precisam ser atualizados para abrir v7.
+
+Arquivos antigos com grade desligada continuam lisos; os demais conservam os
+pontos e o passo padrão. O padrão acompanha a origem em coordenadas negativas.
+Em zoom afastado, linhas secundárias podem ficar ocultas para reduzir a densidade;
+o encaixe continua usando o passo lógico escolhido, inclusive no fundo liso.
 
 Quadro branco infinito do OpenStruct para aulas, reuniões e apresentações. O editor e os arquivos funcionam localmente. O aplicativo usa React, TypeScript, Vite e Tauri 2.
 
