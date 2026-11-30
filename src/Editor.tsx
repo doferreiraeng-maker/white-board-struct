@@ -83,6 +83,9 @@ import { appearance } from './background';
 import { BackgroundDialog } from './BackgroundDialog';
 import { EquationDialog } from './EquationDialog';
 import type { Equation } from './model';
+
+import { rulerAngle } from './ruler';
+import type { Ruler } from './ruler';
 import { reorderStack, stackingLabels } from './stacking';
 import type { StackAction } from './stacking';
 import { createHistory, hasUnsavedContent, markSaved, record, step } from './history';
@@ -243,6 +246,10 @@ export function Editor({
     [lastPresetId, setLastPresetId] = useState<string>();
   const [drawWithFinger, setDrawWithFinger] = useState(readFingerDrawing);
   const [equationEdit,setEquationEdit] = useState<{ at: Point; equation?: Equation }>();
+
+  const [ruler, setRuler] = useState<Ruler | null>(null);
+
+  const [eraser, setEraser] = useState<{ mode: 'object' | 'segment'; diameter: number }>({ mode: 'object', diameter: 24 });
   const activePreset = presets.find(p => p.id === lastPresetId && p.tool === tool &&
     p.color === brush.color && p.width === brush.width &&
     (p.tool === 'pen' ? p.tip === brush.tip : p.opacity === brush.markerOpacity));
@@ -1425,6 +1432,11 @@ export function Editor({
           noteStyle={noteStyle}
           drawWithFinger={drawWithFinger}
           onEquation={(at,equation) => setEquationEdit({at,equation})}
+
+          ruler={ruler}
+          onRuler={setRuler}
+
+          eraser={eraser}
           snap={snap}
           selected={selection}
           topicId={topic?.id}
@@ -1486,8 +1498,18 @@ export function Editor({
                 </button>
               </div>
             </div>
-            {(showColor || showNote || chosen.length > 0 || presets.length > 0) && (
+            {(showColor || showNote || tool === 'eraser' || chosen.length > 0 || presets.length > 0) && (
               <div className="property-bar">
+                {tool === 'eraser' && <>
+                  <label>Borracha <select aria-label="Modo da borracha" value={eraser.mode}
+                    onChange={e => { canvas.current?.finish(); setEraser({ ...eraser, mode: e.target.value as 'object' | 'segment' }); }}>
+                    <option value="object">Objeto</option><option value="segment">Trecho</option>
+                  </select></label>
+                  <label>Diâmetro <select aria-label="Diâmetro da borracha em unidades do quadro" value={eraser.diameter}
+                    onChange={e => { canvas.current?.finish(); setEraser({ ...eraser, diameter: Number(e.target.value) }); }}>
+                    {[8,16,24,40,80,160].map(d => <option key={d} value={d}>{d} unidades</option>)}
+                  </select></label>
+                </>}
                 {(showColor || showNote || chosen.length > 0) && (
                   <div className="property-name" title={chosen.length > 0 ? selectionName : undefined}>
                     {chosen.length > 0 ? selectionName : activeName}
@@ -1786,7 +1808,8 @@ export function Editor({
             <div className="canvas-note">
               <span className="active-tool">{activeName}</span>
               <span>
-                {tool !== 'select' ? hints[tool]
+                {tool === 'eraser' && eraser.mode === 'segment' ? 'Arraste para apagar só o trecho de tinta · Desfazer recompõe a passada'
+                  : tool !== 'select' ? hints[tool]
                   : anyLocked ? 'Objeto bloqueado · Ctrl+Shift+L desbloqueia'
                   : topic ? 'Tab cria filho · Enter cria irmão · F2 renomeia · Esc sai do mapa'
                   : chosen.length > 1 ? 'Shift+clique acrescenta ou retira · Ctrl+G agrupa · Esc limpa a seleção'
@@ -1818,6 +1841,18 @@ export function Editor({
           {present && <LaserButton active={laser} onToggle={toggleLaser} />}
           {!present && !sceneFrame && (
             <>
+              <button type="button" className="text-button" aria-pressed={!!ruler} onClick={() => {
+                canvas.current?.finish(); setRuler(ruler ? null : { x: cam.current.x - 180, y: cam.current.y + 80, angle: 0, snap: false });
+              }}>{ruler ? 'Recolher régua' : 'Régua'}</button>
+              {ruler && <>
+                <label>Ângulo <input aria-label="Ângulo da régua em graus" type="number" min="-180" max="180" step="1"
+                  value={ruler.angle} style={{ width: 70 }} onChange={e => {
+                    const angle = e.target.valueAsNumber;
+                    if (Number.isFinite(angle)) setRuler({ ...ruler, angle: rulerAngle(angle, ruler.snap) });
+                  }} />°</label>
+                <label><input type="checkbox" checked={ruler.snap} onChange={e => setRuler({ ...ruler, snap: e.target.checked,
+                  angle: rulerAngle(ruler.angle, e.target.checked) })} /> Encaixar a 15°</label>
+              </>}
               <button type="button" className="text-button" aria-pressed={snap}
                 title="Encaixar bordas, centros e grade no passo do fundo. Alt suspende durante o arraste."
                 onClick={() => change({ ...current(), snap: !snap })}>Encaixe {snap ? 'ligado' : 'desligado'}</button>

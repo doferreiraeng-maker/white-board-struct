@@ -15,6 +15,36 @@ caracteres incorporados. O renderizador MathJax 3.2.2 (Apache-2.0) é empacotado
 um módulo separado, carregado apenas quando necessário, sem CDN ou serviço externo.
 São habilitados os pacotes TeX base/AMS, com limites de fonte, macros e cache.
 
+### Régua e retas
+
+O botão **Régua** mostra uma borda móvel, graduada em unidades do quadro.
+Arraste a alça inicial para mover e a final para girar. Com a alça focada, use
+as setas para mover ou girar; Shift aumenta o passo. O ângulo também pode ser
+editado em graus, com encaixe opcional a 15°. **Recolher régua** libera a tela.
+
+Um gesto de caneta ou marca-texto iniciado a até oito pixels da borda e dentro
+do comprimento da régua projeta a tinta sobre essa direção durante toda a passada.
+Gestos iniciados fora dessa faixa continuam livres. Começar o traço com **Shift**
+desenha uma reta horizontal, vertical ou diagonal a 45°. Só a tinta resultante
+entra no histórico e no `.wbs`: a régua é temporária. A geometria é mantida após
+alterar o zoom ou reabrir o arquivo. A conferência automatizada cobre mouse e
+eventos simulados de caneta; não substitui um ensaio com mesa digitalizadora física.
+
+### Borracha por trecho
+
+No editor, selecione **Borracha** e escolha **Objeto** (comportamento anterior) ou
+**Trecho**. O diâmetro do cursor é expresso em unidades do quadro e acompanha o zoom.
+Trecho corta a tinta ao longo da passada inteira, inclusive entre eventos distantes;
+textos, imagens e o papel das notas permanecem intactos. Tinta vinculada à nota é
+cortada em suas coordenadas locais, mantendo o vínculo. Objetos e grupos com um
+membro bloqueado ficam protegidos. Uma passada corresponde a uma ação de desfazer.
+
+Fragmentos preservam cor, espessura, pressão, opacidade e grupo. O primeiro conserva
+o ID anterior e os demais recebem novos IDs, mantidos no salvamento. Pontas de seta
+ficam nas extremidades originais: o corte não cria uma nova cabeça de seta. A ponta
+apagadora da caneta usa o modo escolhido e devolve a ferramenta anterior ao terminar.
+Os eventos de caneta são cobertos por simulação; ensaio em equipamento físico é separado.
+
 ### Alinhar, distribuir e encaixar
 
 Na ferramenta Selecionar, use **Alinhar e distribuir** para alinhar bordas ou centros.

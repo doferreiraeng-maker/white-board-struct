@@ -15,6 +15,10 @@ from playwright.sync_api import expect, sync_playwright
 from clipboard_smoke import check_multiselect_clipboard, check_selection_clipboard
 from selection_smoke import check_area_selection
 from equation_smoke import check_equations
+
+from ruler_smoke import check_ruler
+
+from segment_eraser_smoke import check_segment_eraser
 from arrange_smoke import check_arrangement
 from background_smoke import check_background
 from groups_smoke import check_groups_and_locks, check_locked_map
@@ -494,6 +498,10 @@ def main():
             check_multiselect_clipboard(browser, url, Path(tmp))
             check_area_selection(browser, url)
             check_equations(browser, url, Path(tmp))
+
+            check_ruler(browser, url, Path(tmp))
+
+            check_segment_eraser(browser, url, Path(tmp))
             check_arrangement(browser, url)
             check_background(browser, url, Path(tmp))
             check_groups_and_locks(browser, url)
