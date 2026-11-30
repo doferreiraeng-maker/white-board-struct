@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Asset, Board, Bounds, Figure, Item, MindMap, Point } from './model';
+import type { Asset, Board, Bounds, Figure, Ink, Item, MindMap, Point } from './model';
 import { bounds, edges, inkOpacity, inkTipData, labelLines, layoutMindMap, mindMapChildren, paintedInkBounds, pathData, pressureInkPath, topicFontSize, topicLineHeight } from './model';
 import { imageTypes, MAX_IMAGE, validImage } from './archive';
 import { scenePreviewFrame } from './png-size';
@@ -138,6 +138,25 @@ function arrow(a: Point, b: Point) {
     right: { x: b.x - size * Math.cos(theta + 0.44), y: b.y - size * Math.sin(theta + 0.44) },
   };
 }
+export const InkPaths = memo(function InkPaths({ ink }: { ink: Ink }) {
+  const d = pathData(ink) + ' ' + inkTipData(ink);
+  const outline = pressureInkPath(ink);
+  return (
+    <>
+      <path d={d} fill="none" stroke="transparent" strokeWidth={Math.max(12, ink.width)} />
+      {outline ? <path d={outline} fill={ink.color} opacity={inkOpacity(ink)} data-pressure-outline="" /> : <path
+        d={d}
+        fill="none"
+        stroke={ink.color}
+        strokeWidth={ink.width}
+        opacity={inkOpacity(ink)}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />}
+    </>
+  );
+});
+
 const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive }: {
   i: Item; line?: [Point, Point]; url?: string; activeTopic?: string; interactive?: boolean;
 }) {
@@ -162,22 +181,7 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive }: {
   }
   let child;
   if (i.kind === 'ink') {
-    const d = pathData(i) + ' ' + inkTipData(i);
-    const outline = pressureInkPath(i);
-    child = (
-      <>
-        <path d={d} fill="none" stroke="transparent" strokeWidth={Math.max(12, i.width)} />
-        {outline ? <path d={outline} fill={i.color} opacity={inkOpacity(i)} data-pressure-outline="" /> : <path
-          d={d}
-          fill="none"
-          stroke={i.color}
-          strokeWidth={i.width}
-          opacity={inkOpacity(i)}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />}
-      </>
-    );
+    child = <InkPaths ink={i} />;
   } else if (i.kind === 'image') {
     child = <image href={url} width={i.w} height={i.h} preserveAspectRatio="none" aria-label={i.alt} />;
   } else if (i.kind === 'text') {

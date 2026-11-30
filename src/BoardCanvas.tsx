@@ -7,7 +7,7 @@ import type { SceneFrameGrip } from './board-scenes';
 import type { Board, Bounds, Camera, Caption, Figure, Ink, InkTip, Item, MindMap, Picture, Point, ShapeKind, Tool } from './model';
 import { moveItems, protectedIds, unlockedIds, withGroups } from './groups';
 import { checkImageCapacity } from './archive';
-import { boardGrid, boardPaper, imageAsset, Scene } from './scene';
+import { boardGrid, boardPaper, imageAsset, InkPaths, Scene } from './scene';
 import { SceneFrameOutline } from './SceneFrameControls';
 import { branchMaps, descendants, graftBranch, moveBranch } from './map-branches';
 import type { Placement } from './map-branches';
@@ -15,6 +15,7 @@ import { clipboardText, pasteSelection, readClipboardText } from './selection-cl
 import { useSelectionClipboard } from './use-selection-clipboard';
 import { contactPressure } from './ink-pressure';
 import { penEraser } from './pen-input';
+import type { PresentationTool } from './presentation-annotations';
 
 const branchPrefix = 'WhiteboardStruct/branch-v1:';
 let localBranch = '';
@@ -70,6 +71,7 @@ type Props = {
   onRenameTopic: (map: MindMap, topicId: string) => void;
   present: boolean;
   presentationRect?: Bounds;
+  annotations?: { tool: PresentationTool; strokes: readonly Ink[]; onChange(strokes: readonly Ink[]): void };
   sceneFrame?: { rect?: Bounds; pan: boolean; onRect(rect: Bounds): void };
   notice: (s: string) => void;
   api: Ref<CanvasActions>;
@@ -78,6 +80,8 @@ type Gesture =
   | { type: 'pan'; id: number; at: Point; cam: Camera }
   | { type: 'pinch'; at: Point; distance: number; cam: Camera }
   | { type: 'ink'; id: number; item: Ink }
+  | { type: 'annotation-ink'; id: number; item: Ink }
+  | { type: 'annotation-erase'; id: number; ids: Set<string> }
   | { type: 'move'; id: number; start: Point; ids: string[]; dx: number; dy: number }
   | {
       type: 'resize';
@@ -145,6 +149,7 @@ export function BoardCanvas(p: Props) {
     [moving, setMoving] = useState(false);
   const [draft, setDraftState] = useState<Board | null>(null),
     [source, setSource] = useState<string | null>(null);
+  const [annotationDraft, setAnnotationDraft] = useState<readonly Ink[] | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null),
     editRef = useRef<Edit | null>(null);
   const [frameDraft, setFrameDraft] = useState<Bounds>();
@@ -299,6 +304,7 @@ export function BoardCanvas(p: Props) {
     setSelectionPreview(null);
     setDrop(null);
     setDraft(null);
+    setAnnotationDraft(null);
     setFrameDraft(undefined);
     setMoving(false);
   }
@@ -323,6 +329,14 @@ export function BoardCanvas(p: Props) {
   function finishGesture() {
     if (!gesture.current) return;
     const selection = gesture.current;
+    if (selection.type === 'annotation-ink' || selection.type === 'annotation-erase') {
+      resetGesture();
+      const session = p.annotations;
+      if (!session) return;
+      if (selection.type === 'annotation-ink') session.onChange([...session.strokes, selection.item]);
+      else if (selection.ids.size) session.onChange(session.strokes.filter(ink => !selection.ids.has(ink.id)));
+      return;
+    }
     if (selection.type === 'selectRect' || selection.type === 'lasso') {
       const b = p.current(), end = selection.points.at(-1)!;
       const ids = selection.type === 'lasso'
@@ -595,6 +609,28 @@ export function BoardCanvas(p: Props) {
     g.ids.add(id);
     setDraft(removeItems(b, g.ids));
   }
+  function eraseAnnotation(pos: Point, g: Extract<Gesture, { type: 'annotation-erase' }>) {
+    const id = document.elementFromPoint(pos.x, pos.y)?.closest('[data-presentation-annotation]')
+      ?.getAttribute('data-presentation-annotation');
+    if (!id || g.ids.has(id) || !p.annotations) return;
+    g.ids.add(id);
+    setAnnotationDraft(p.annotations.strokes.filter(ink => !g.ids.has(ink.id)));
+  }
+  function inkAt(at: Point, e: ReactPointerEvent<SVGSVGElement>): Ink {
+    const marker = p.tool === 'marker',
+      pressure = e.pointerType === 'pen' && !marker ? contactPressure(e.pressure) : undefined;
+    return {
+      id: uid(),
+      kind: 'ink',
+      ...at,
+      points: [{ x: 0, y: 0, ...(pressure !== undefined ? { pressure } : {}) }],
+      width: p.brush.width * (marker ? 4 : 1),
+      color: p.brush.color,
+      marker,
+      ...(marker && p.brush.markerOpacity !== defaultMarkerOpacity ? { opacity: p.brush.markerOpacity } : {}),
+      ...(!marker && p.brush.tip !== 'none' ? { tip: p.brush.tip } : {}),
+    };
+  }
   function pointerDown(e: ReactPointerEvent<SVGSVGElement>) {
     const touch = e.pointerType === 'touch', stylus = e.pointerType === 'pen';
     const stylusEraser = penEraser(e);
@@ -614,18 +650,13 @@ export function BoardCanvas(p: Props) {
     spaceTap.current = null;
     finishEdit();
     area.current?.focus({ preventScroll: true });
-    const pos = { x: e.clientX, y: e.clientY },
-      w = toWorld(pos),
-      b = p.current(),
-      node = e.target as Element;
-    const id = node.closest('[data-item]')?.getAttribute('data-item') ??
-      node.closest('[data-lock-for]')?.getAttribute('data-lock-for') ?? null,
-      item = b.items.find((i) => i.id === id);
+    const pos = { x: e.clientX, y: e.clientY };
     e.currentTarget.setPointerCapture(e.pointerId);
     if (touch) touches.current.set(e.pointerId, pos);
     if (touch && touches.current.size >= 2) {
       const [a, b] = [...touches.current.values()];
       setDraft(null);
+      setAnnotationDraft(null);
       setFrameDraft(undefined);
       setSelectionPreview(null);
       setDrop(null);
@@ -639,11 +670,35 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (gesture.current) return;
-    const touchPan = touch && !p.drawWithFinger && (p.tool === 'pen' || p.tool === 'marker');
-    const hand = p.tool === 'hand' && !stylusLasso && !stylusEraser;
-    if (p.present || space.current || e.button === 1 || (p.sceneFrame ? p.sceneFrame.pan : hand || touchPan)) {
+    const pan = () => {
       gesture.current = { type: 'pan', id: e.pointerId, at: pos, cam: camera.current };
       setMoving(true);
+    };
+    if (p.present) {
+      const session = p.annotations;
+      if (!session || (session.tool !== 'pen' && session.tool !== 'eraser') || e.button === 1 ||
+          (touch && !p.drawWithFinger) || stylusLasso) pan();
+      else if (session.tool === 'eraser' || stylusEraser) {
+        const g: Gesture = { type: 'annotation-erase', id: e.pointerId, ids: new Set() };
+        gesture.current = g;
+        eraseAnnotation(pos, g);
+      } else {
+        const item = inkAt(toWorld(pos), e);
+        gesture.current = { type: 'annotation-ink', id: e.pointerId, item };
+        setAnnotationDraft([...session.strokes, { ...item }]);
+      }
+      return;
+    }
+    const w = toWorld(pos),
+      b = p.current(),
+      node = e.target as Element;
+    const id = node.closest('[data-item]')?.getAttribute('data-item') ??
+      node.closest('[data-lock-for]')?.getAttribute('data-lock-for') ?? null,
+      item = b.items.find(i => i.id === id);
+    const touchPan = touch && !p.drawWithFinger && (p.tool === 'pen' || p.tool === 'marker');
+    const hand = p.tool === 'hand' && !stylusLasso && !stylusEraser;
+    if (space.current || e.button === 1 || (p.sceneFrame ? p.sceneFrame.pan : hand || touchPan)) {
+      pan();
       return;
     }
     if (p.sceneFrame) {
@@ -687,10 +742,6 @@ export function BoardCanvas(p: Props) {
       }
     }
     if (p.tool === 'select') {
-      const pan = () => {
-        gesture.current = { type: 'pan', id: e.pointerId, at: pos, cam: camera.current };
-        setMoving(true);
-      };
       // Shift adds or removes an object (with its group) and keeps the rest of the selection.
       if (!id) {
         const type = p.lasso ? 'lasso' : 'selectRect';
@@ -725,19 +776,7 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (p.tool === 'pen' || p.tool === 'marker') {
-      const marker = p.tool === 'marker',
-        pressure = stylus && !marker ? contactPressure(e.pressure) : undefined,
-        ink: Ink = {
-          id: uid(),
-          kind: 'ink',
-          ...w,
-          points: [{ x: 0, y: 0, ...(pressure !== undefined ? { pressure } : {}) }],
-          width: p.brush.width * (marker ? 4 : 1),
-          color: p.brush.color,
-          marker,
-          ...(marker && p.brush.markerOpacity !== defaultMarkerOpacity ? { opacity: p.brush.markerOpacity } : {}),
-          ...(!marker && p.brush.tip !== 'none' ? { tip: p.brush.tip } : {}),
-        };
+      const ink = inkAt(w, e);
       p.select(null);
       gesture.current = { type: 'ink', id: e.pointerId, item: ink };
       setDraft({ ...b, items: [...b.items, ink] });
@@ -835,9 +874,7 @@ export function BoardCanvas(p: Props) {
       setFrameDraft(frameAt(g, toWorld(pos), camera.current.zoom));
       return;
     }
-    const b = p.current(),
-      w = toWorld(pos);
-    if (g.type === 'ink') {
+    if (g.type === 'ink' || g.type === 'annotation-ink') {
       const samples = e.nativeEvent.getCoalescedEvents?.() ?? [];
       const pen = e.pointerType === 'pen' && !g.item.marker;
       for (const point of samples.length ? samples : [e.nativeEvent]) {
@@ -849,13 +886,23 @@ export function BoardCanvas(p: Props) {
         if (Math.hypot(q.x - last.x, q.y - last.y) * camera.current.zoom >= 0.7) g.item.points.push(q);
         else if (pen && pressure !== last.pressure) g.item.points[index] = { x: last.x, y: last.y, ...style };
       }
-      setDraft({ ...b, items: [...b.items, { ...g.item }] });
+      if (g.type === 'annotation-ink') {
+        if (p.annotations) setAnnotationDraft([...p.annotations.strokes, { ...g.item }]);
+      } else {
+        const b = p.current();
+        setDraft({ ...b, items: [...b.items, { ...g.item }] });
+      }
+      return;
+    }
+    if (g.type === 'annotation-erase') {
+      eraseAnnotation(pos, g);
       return;
     }
     if (g.type === 'erase') {
       erase(atItem(pos.x, pos.y), g);
       return;
     }
+    const b = p.current(), w = toWorld(pos);
     const dx = w.x - g.start.x,
       dy = w.y - g.start.y;
     if (g.type === 'move') {
@@ -916,7 +963,8 @@ export function BoardCanvas(p: Props) {
   const line = edit?.item;
   const textSize = line?.kind === 'text' ? line.size : 18;
   const sceneOutline = p.sceneFrame ? frameDraft ?? p.sceneFrame.rect : undefined;
-  const cursor = moving ? 'moving' : p.present ? 'hand'
+  const annotationTool = p.annotations?.tool;
+  const cursor = moving ? 'moving' : p.present ? (annotationTool === 'pen' || annotationTool === 'eraser' ? annotationTool : 'hand')
     : p.sceneFrame ? (p.sceneFrame.pan ? 'hand' : 'frame') : p.tool;
   return (
     <div
@@ -1016,6 +1064,13 @@ export function BoardCanvas(p: Props) {
                 : undefined
             }
           />
+          {p.annotations && <g data-presentation-ink-layer="" aria-hidden="true">
+            {(annotationDraft ?? p.annotations.strokes).map(ink => (
+              <g key={ink.id} data-presentation-annotation={ink.id} transform={`translate(${ink.x} ${ink.y})`}>
+                <InkPaths ink={ink} />
+              </g>
+            ))}
+          </g>}
           {!p.present && !p.sceneFrame && shown.items.map((i) => {
             if (i.kind === 'edge' || !i.locked) return null;
             const b = bounds(i);
