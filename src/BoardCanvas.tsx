@@ -18,6 +18,10 @@ import type { Placement } from './map-branches';
 import { clipboardText, pasteSelection, readClipboardText } from './selection-clipboard';
 import { useSelectionClipboard } from './use-selection-clipboard';
 import { contactPressure } from './ink-pressure';
+import { nearRuler, rulerProjection, straightPoint } from './ruler';
+import type { Ruler } from './ruler';
+import { RulerOverlay } from './RulerOverlay';
+
 import { eraseSegments } from './segment-eraser';
 import { penEraser } from './pen-input';
 import type { PresentationTool } from './presentation-annotations';
@@ -68,6 +72,9 @@ type Props = {
   brush: Brush;
   noteStyle: Pick<Note, 'paper' | 'size'>;
   drawWithFinger: boolean;
+  ruler: Ruler | null;
+  onRuler(ruler: Ruler): void;
+
   eraser: { mode: 'object' | 'segment'; diameter: number };
   snap: boolean;
   selected: string[];
@@ -91,7 +98,7 @@ type Gesture =
   | { type: 'erase-segment'; id: number; base: Board; board: Board; at: Point; radius: number }
   | { type: 'pan'; id: number; at: Point; cam: Camera }
   | { type: 'pinch'; at: Point; distance: number; cam: Camera }
-  | { type: 'ink'; id: number; item: Ink; note?: Note }
+  | { type: 'ink'; id: number; item: Ink; note?: Note; ruler?: Ruler; straight?: boolean }
   | { type: 'annotation-ink'; id: number; item: Ink }
   | { type: 'annotation-erase'; id: number; ids: Set<string> }
   | { type: 'move'; id: number; start: Point; ids: string[]; dx: number; dy: number }
@@ -846,9 +853,11 @@ export function BoardCanvas(p: Props) {
       const ownerId = paper?.closest('[data-item]')?.getAttribute('data-item');
       const owner = ownerId === item?.id ? item : b.items.find(i => i.id === ownerId);
       const note = owner?.kind === 'note' && !owner.locked ? owner : undefined;
-      const ink = inkAt(note ? { x: w.x - note.x, y: w.y - note.y } : w, e);
+      const ruler = p.ruler && nearRuler(w, p.ruler, camera.current.zoom) ? { ...p.ruler } : undefined;
+      const start = ruler ? rulerProjection(w, ruler) : w;
+      const ink = inkAt(note ? { x: start.x - note.x, y: start.y - note.y } : start, e);
       p.select(null);
-      const g: Gesture = { type: 'ink', id: e.pointerId, item: ink, note };
+      const g: Gesture = { type: 'ink', id: e.pointerId, item: ink, note, ruler, straight: e.shiftKey };
       gesture.current = g;
       setDraft(withGesture(b, g));
       return;
@@ -965,10 +974,15 @@ export function BoardCanvas(p: Props) {
       const pen = e.pointerType === 'pen' && !g.item.marker;
       const note = g.type === 'ink' ? g.note : undefined;
       for (const point of samples.length ? samples : [e.nativeEvent]) {
-        const v = toWorld({ x: point.clientX, y: point.clientY }),
+        const raw = toWorld({ x: point.clientX, y: point.clientY });
+        const start = { x: g.item.x + (note?.x ?? 0), y: g.item.y + (note?.y ?? 0) };
+        const constrained = g.type === 'ink' && (g.ruler || g.straight || e.shiftKey);
+        const v = g.type === 'ink' && g.ruler ? rulerProjection(raw, g.ruler)
+          : constrained ? straightPoint(start, raw) : raw,
           pressure = pen ? contactPressure(point.pressure) : undefined,
           style = pressure !== undefined ? { pressure } : {},
           q = { x: v.x - (note?.x ?? 0) - g.item.x, y: v.y - (note?.y ?? 0) - g.item.y, ...style };
+        if (constrained) { g.item.points = [g.item.points[0], q]; continue; }
         const index = g.item.points.length - 1, last = g.item.points[index];
         if (Math.hypot(q.x - last.x, q.y - last.y) * camera.current.zoom >= 0.7) g.item.points.push(q);
         else if (pen && pressure !== last.pressure) g.item.points[index] = { x: last.x, y: last.y, ...style };
@@ -1163,6 +1177,8 @@ export function BoardCanvas(p: Props) {
                 : undefined
             }
           />
+          {p.ruler && !p.present && !p.sceneFrame && <RulerOverlay ruler={p.ruler} zoom={z} toWorld={toWorld} onChange={p.onRuler} />}
+
           {eraserAt && !p.present && (p.tool === 'eraser' || gesture.current?.type === 'erase-segment') &&
             <circle data-eraser-cursor="" cx={eraserAt.x} cy={eraserAt.y} r={p.eraser.diameter / 2}
               fill="#ffffff44" stroke="#bd4780" strokeWidth={1 / z} pointerEvents="none" />}

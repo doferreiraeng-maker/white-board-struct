@@ -1,5 +1,20 @@
 # WhiteboardStruct
 
+### Régua e retas
+
+O botão **Régua** mostra uma borda móvel, graduada em unidades do quadro.
+Arraste a alça inicial para mover e a final para girar. Com a alça focada, use
+as setas para mover ou girar; Shift aumenta o passo. O ângulo também pode ser
+editado em graus, com encaixe opcional a 15°. **Recolher régua** libera a tela.
+
+Um gesto de caneta ou marca-texto iniciado a até oito pixels da borda e dentro
+do comprimento da régua projeta a tinta sobre essa direção durante toda a passada.
+Gestos iniciados fora dessa faixa continuam livres. Começar o traço com **Shift**
+desenha uma reta horizontal, vertical ou diagonal a 45°. Só a tinta resultante
+entra no histórico e no `.wbs`: a régua é temporária. A geometria é mantida após
+alterar o zoom ou reabrir o arquivo. A conferência automatizada cobre mouse e
+eventos simulados de caneta; não substitui um ensaio com mesa digitalizadora física.
+
 ### Borracha por trecho
 
 No editor, selecione **Borracha** e escolha **Objeto** (comportamento anterior) ou

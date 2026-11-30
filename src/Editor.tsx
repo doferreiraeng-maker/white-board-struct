@@ -80,6 +80,8 @@ import { arrange, arrangeLabels, arrangementUnits } from './arrange';
 import type { ArrangeAction } from './arrange';
 import { appearance } from './background';
 import { BackgroundDialog } from './BackgroundDialog';
+import { rulerAngle } from './ruler';
+import type { Ruler } from './ruler';
 import { reorderStack, stackingLabels } from './stacking';
 import type { StackAction } from './stacking';
 import { createHistory, hasUnsavedContent, markSaved, record, step } from './history';
@@ -237,6 +239,8 @@ export function Editor({
     [presetsOpen, setPresetsOpen] = useState(false),
     [lastPresetId, setLastPresetId] = useState<string>();
   const [drawWithFinger, setDrawWithFinger] = useState(readFingerDrawing);
+  const [ruler, setRuler] = useState<Ruler | null>(null);
+
   const [eraser, setEraser] = useState<{ mode: 'object' | 'segment'; diameter: number }>({ mode: 'object', diameter: 24 });
   const activePreset = presets.find(p => p.id === lastPresetId && p.tool === tool &&
     p.color === brush.color && p.width === brush.width &&
@@ -1419,6 +1423,9 @@ export function Editor({
           brush={brush}
           noteStyle={noteStyle}
           drawWithFinger={drawWithFinger}
+          ruler={ruler}
+          onRuler={setRuler}
+
           eraser={eraser}
           snap={snap}
           selected={selection}
@@ -1824,6 +1831,18 @@ export function Editor({
           {present && <LaserButton active={laser} onToggle={toggleLaser} />}
           {!present && !sceneFrame && (
             <>
+              <button type="button" className="text-button" aria-pressed={!!ruler} onClick={() => {
+                canvas.current?.finish(); setRuler(ruler ? null : { x: cam.current.x - 180, y: cam.current.y + 80, angle: 0, snap: false });
+              }}>{ruler ? 'Recolher régua' : 'Régua'}</button>
+              {ruler && <>
+                <label>Ângulo <input aria-label="Ângulo da régua em graus" type="number" min="-180" max="180" step="1"
+                  value={ruler.angle} style={{ width: 70 }} onChange={e => {
+                    const angle = e.target.valueAsNumber;
+                    if (Number.isFinite(angle)) setRuler({ ...ruler, angle: rulerAngle(angle, ruler.snap) });
+                  }} />°</label>
+                <label><input type="checkbox" checked={ruler.snap} onChange={e => setRuler({ ...ruler, snap: e.target.checked,
+                  angle: rulerAngle(ruler.angle, e.target.checked) })} /> Encaixar a 15°</label>
+              </>}
               <button type="button" className="text-button" aria-pressed={snap}
                 title="Encaixar bordas, centros e grade no passo do fundo. Alt suspende durante o arraste."
                 onClick={() => change({ ...current(), snap: !snap })}>Encaixe {snap ? 'ligado' : 'desligado'}</button>
