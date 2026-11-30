@@ -187,7 +187,7 @@ def check_png_export(browser, url, output):
         # Points in the margin, grid, thick stroke, connector, photo, and map root.
         bitmap = receiver.evaluate(
             "points => inspectPng(document.querySelector('input').files[0], points)",
-            [[0, 0], [15, 15], [52, 52], [522, 142], [1012, 352], [531, 253]],
+            [[0, 0], [12, 12], [52, 52], [522, 142], [1012, 352], [531, 253]],
         )
         assert (bitmap["width"], bitmap["height"]) == (1120, 428)
         assert bitmap["pixels"][0] == [254, 254, 253, 255]
