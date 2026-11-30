@@ -14,6 +14,7 @@ from zipfile import ZipFile
 from playwright.sync_api import expect, sync_playwright
 from clipboard_smoke import check_multiselect_clipboard, check_selection_clipboard
 from selection_smoke import check_area_selection
+from arrange_smoke import check_arrangement
 from groups_smoke import check_groups_and_locks, check_locked_map
 from stacking_smoke import check_stacking
 from outline_smoke import check_outline
@@ -488,6 +489,7 @@ def main():
             check_selection_clipboard(browser, url)
             check_multiselect_clipboard(browser, url, Path(tmp))
             check_area_selection(browser, url)
+            check_arrangement(browser, url)
             check_groups_and_locks(browser, url)
             check_stacking(browser, url)
             check_locked_map(browser, url)

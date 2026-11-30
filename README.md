@@ -1,5 +1,18 @@
 # WhiteboardStruct
 
+### Alinhar, distribuir e encaixar
+
+Na ferramenta Selecionar, use **Alinhar e distribuir** para alinhar bordas ou centros.
+Distribuir exige três unidades e iguala os vãos livres, mantendo os extremos fixos
+(se não houver espaço suficiente, os vãos podem ser negativos). Cada grupo conta
+como uma unidade; objetos e grupos com bloqueio ficam fora dos alvos e do movimento.
+As setas continuam vinculadas às formas. Uma ação de desfazer restaura o arranjo.
+
+**Encaixe** é opcional: durante o arraste mostra bordas, centros e grade em guias
+temporárias, sem acrescentar objetos ao arquivo. A tolerância é de seis pixels de
+tela, convertida pelo zoom; **Alt** suspende o encaixe durante o gesto. A grade usa
+passo de 24 unidades do quadro, independentemente da câmera.
+
 Quadro branco infinito do OpenStruct para aulas, reuniões e apresentações. O editor e os arquivos funcionam localmente. O aplicativo usa React, TypeScript, Vite e Tauri 2.
 
 Instale ou atualize pelo **Struct Launcher**. A distribuição oficial oferece instalador NSIS por usuário para Windows x86_64 e AppImage para Linux x86_64. [Opções de instalação](https://www.openstruct.com.br/apps/whiteboardstruct#instalar) · [Notas da versão 0.2.0](.github/release-notes/v0.2.0.md)
