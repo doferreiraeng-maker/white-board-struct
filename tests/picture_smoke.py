@@ -43,9 +43,9 @@ def check_pictures(browser,url,output):
             d.get_by_label('Texto alternativo').fill('Exercício: vermelho sobre azul')
             for _ in range(turn):d.get_by_role('button',name='Girar 90° à direita').click()
             d.get_by_role('button',name='Aplicar imagem').click()
+            expect(image.get_by_role('img')).to_have_attribute('aria-label','Exercício: vermelho sobre azul')
             box=image.bounding_box()
             assert abs(box['width']-40)<.1 and abs(box['height']-40)<.1,box
-            expect(image.get_by_role('img')).to_have_attribute('aria-label','Exercício: vermelho sobre azul')
             export=open_export(page);export.get_by_label('Alcance').select_option('selection')
             export.get_by_label('Margem').select_option('0');export.get_by_label('Fundo').select_option('transparent')
             with page.expect_download() as download:export.get_by_role('button',name='Salvar PNG',exact=True).click()

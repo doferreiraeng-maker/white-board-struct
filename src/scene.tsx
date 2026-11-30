@@ -232,10 +232,16 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive, edit
   if (i.kind === 'ink') {
     child = <InkPaths ink={i} />;
   } else if (i.kind === 'image') {
-    return <svg data-item={i.id} data-kind="image" data-group={i.group} data-locked={i.locked || undefined}
-      transform={`translate(${i.x} ${i.y})`} width={i.w} height={i.h} overflow="hidden" role="presentation">
-      <PictureGraphic picture={i} url={url} />
-    </svg>;
+    // Paint through a pattern so hidden source pixels do not enlarge the SVG
+    // object's geometry/focus box. The visible rectangle is the selectable box.
+    const pattern=`picture-${i.id}`;
+    child=<>
+      <defs aria-hidden="true"><pattern id={pattern} width={i.w} height={i.h} patternUnits="userSpaceOnUse"
+        viewBox={`0 0 ${i.w} ${i.h}`} preserveAspectRatio="none">
+        <PictureGraphic picture={i} url={url}/>
+      </pattern></defs>
+      <rect width={i.w} height={i.h} fill={`url(#${pattern})`} role="img" aria-label={i.alt}/>
+    </>;
   } else if (i.kind === 'equation') {
     child = <EquationGraphic equation={i} />;
   } else if (i.kind === 'note') {
