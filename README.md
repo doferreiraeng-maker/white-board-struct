@@ -1,5 +1,20 @@
 # WhiteboardStruct
 
+### Equações editáveis
+
+Use **Equação** (Q), clique no quadro e edite a fonte LaTeX. Fração, Raiz e
+Potência inserem exemplos editáveis. A prévia é local; uma fonte incompleta ou
+inválida permanece no editor com diagnóstico, sem substituir a última equação
+válida. Cancelar conserva o quadro. Duplo clique, Enter na seleção ou Editar
+equação reabrem a fonte. É possível mover e redimensionar proporcionalmente,
+copiar entre quadros e desfazer. Não há avaliação numérica ou simbólica.
+
+O `.wbs` v9 guarda fonte, tamanho, cor e dimensões; o desenho é regenerado ao abrir.
+Arquivos v1–v8 continuam aceitos. Tela, miniatura e PNG usam SVG autônomo com os
+caracteres incorporados. O renderizador MathJax 3.2.2 (Apache-2.0) é empacotado em
+um módulo separado, carregado apenas quando necessário, sem CDN ou serviço externo.
+São habilitados os pacotes TeX base/AMS, com limites de fonte, macros e cache.
+
 ### Alinhar, distribuir e encaixar
 
 Na ferramenta Selecionar, use **Alinhar e distribuir** para alinhar bordas ou centros.

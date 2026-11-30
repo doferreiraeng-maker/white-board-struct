@@ -12,7 +12,7 @@ export type Camera = Point & { zoom: number };
 export type Bounds = Point & { w: number; h: number };
 export type ShapeKind = 'process' | 'decision' | 'terminal';
 export type InkTip = 'none' | 'arrow' | 'both';
-export type Tool = 'select' | 'hand' | 'pen' | 'marker' | 'eraser' | 'text' | 'note' | 'shape' | 'connect' | 'mind-map';
+export type Tool = 'select' | 'hand' | 'pen' | 'marker' | 'eraser' | 'text' | 'equation' | 'note' | 'shape' | 'connect' | 'mind-map';
 // Optional in v1 and v2: a reader that ignores them still keeps the whole lesson content.
 // `group` joins objects in a single-level group. `locked` protects an object or every member of a group.
 export type Protection = { group?: string; locked?: boolean };
@@ -43,6 +43,7 @@ export type Figure = Protection & Bounds & {
   color: string;
 };
 export type Picture = Protection & Bounds & { id: string; kind: 'image'; asset: string; alt: string };
+export type Equation = Protection & Bounds & { id: string; kind: 'equation'; source: string; color: string; size: number };
 // A connector follows its shapes and is protected when both of them are locked.
 export type Edge = {
   id: string; kind: 'edge'; from: string; to: string; color: string; group?: undefined; locked?: undefined;
@@ -58,7 +59,7 @@ export type MindMap = Protection & Point & {
   rootId: string;
   topics: MindMapTopic[];
 };
-export type Item = Ink | Caption | Note | Figure | Picture | Edge | MindMap;
+export type Item = Ink | Caption | Note | Figure | Picture | Equation | Edge | MindMap;
 export type Asset = { mime: string; bytes: Uint8Array<ArrayBuffer> };
 export type BoardScene = { id: string; title: string; rect: Bounds };
 export type Board = {

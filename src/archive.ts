@@ -6,6 +6,7 @@ import { isSceneRect, MAX_SCENE_TITLE } from './board-scenes.ts';
 import { hasInkPressure } from './ink-pressure.ts';
 import { hasTextBoxStyle, textBoxMaxLength, textBoxMaxWidth, textBoxMinWidth } from './text-box.ts';
 import { validBackground } from './background.ts';
+import { equationMaxLength } from './equation.ts';
 import { noteMaxTextSize, noteMaxWidth, noteMinWidth, validNotePaper } from './notes.ts';
 
 export const EXT = '.wbs';
@@ -82,6 +83,8 @@ function isItem(v: unknown): v is Item {
     return false;
   if (!point(v)) return false;
   if (v.kind === 'mind-map') return validMindMap(v);
+  if (v.kind === 'equation') return string(v.source, equationMaxLength) && !!v.source.trim() && color(v.color) &&
+    number(v.size) && v.size >= 8 && v.size <= 512 && positive(v.w,20000) && positive(v.h,20000);
   if (v.kind === 'ink') return validInk(v);
   if (v.kind === 'note') return validNotePaper(v.paper) && number(v.w) && v.w >= noteMinWidth && v.w <= noteMaxWidth &&
     string(v.text, textBoxMaxLength) && positive(v.size, noteMaxTextSize) && Array.isArray(v.ink) && v.ink.length <= MAX_ITEMS &&
@@ -196,10 +199,12 @@ function writeManifest(board: Board, camera: Camera, assets: Record<string, stri
   const captions = items.filter(item => item.kind === 'text');
   if (!captions.every(isItem)) throw broken();
   const notes = items.filter(item => item.kind === 'note');
+  const equations = items.filter(item => item.kind === 'equation');
+  if (!equations.every(isItem)) throw broken();
   if (!notes.every(isItem) || (notes.length && !validObjectIds(items))) throw broken();
   if (scenes && !validScenes(scenes)) throw broken();
   const hasScenes = !!scenes?.length;
-  const version = notes.length ? 8
+  const version = equations.length ? 9 : notes.length ? 8
     : background !== undefined || snap !== undefined ? 7 : captions.some(hasTextBoxStyle) ? 6
     : items.some(item => item.kind === 'ink' && hasInkPressure(item.points)) ? 5
     : items.some(item => item.kind === 'ink' && (item.opacity !== undefined || item.tip !== undefined)) ? 4
@@ -272,7 +277,7 @@ function readManifest(raw: Uint8Array) {
   if (!object(manifest) || manifest.format !== FORMAT) throw broken();
   const version = manifest.version;
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) throw broken();
-  if (version <= 8)
+  if (version <= 9)
     return normalizeManifest(manifest, version);
   throw new Error(`O formato .wbs v${version} precisa de uma versão mais recente do WhiteboardStruct.`);
 }
@@ -305,6 +310,7 @@ function normalizeManifest(manifest: Record<string, unknown>, version: number) {
   if (version < 5 && items.some(item => item.kind === 'ink' && hasInkPressure(item.points))) throw broken();
   if (version < 6 && items.some(item => item.kind === 'text' && hasTextBoxStyle(item))) throw broken();
   if (version < 8 && items.some(item => item.kind === 'note')) throw broken();
+  if (version < 9 && items.some(item => item.kind === 'equation')) throw broken();
   if (!validObjectIds(items)) throw broken();
   const shapes = new Set(items.filter((i) => i.kind === 'shape').map((i) => i.id));
   if (items.some((i) => i.kind === 'edge' && (!shapes.has(i.from) || !shapes.has(i.to)))) throw broken();
