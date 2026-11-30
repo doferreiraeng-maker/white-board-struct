@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
-import type { Ref, PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, Ref, PointerEvent as ReactPointerEvent } from 'react';
 import { Lock } from 'lucide-react';
 import { minMapFitZoom, bounds, defaultMarkerOpacity, edges, fit, removeItems, selectLasso, selectRectangle, uid, world, zoomAt } from './model';
 import { captureView, dragSceneFrame, framePresentationScene, frameScene, sceneRectBetween } from './board-scenes';
@@ -16,6 +16,7 @@ import { useSelectionClipboard } from './use-selection-clipboard';
 import { contactPressure } from './ink-pressure';
 import { penEraser } from './pen-input';
 import type { PresentationTool } from './presentation-annotations';
+import { boardFontFamily, captionLayout, captionSlant, captionWeight, clampTextBoxWidth, textBoxDefaultWidth, textBoxMaxLength } from './text-box';
 
 const branchPrefix = 'WhiteboardStruct/branch-v1:';
 let localBranch = '';
@@ -87,8 +88,8 @@ type Gesture =
       type: 'resize';
       id: number;
       start: Point;
-      original: Figure | Picture;
-      item: Figure | Picture;
+      original: Caption | Figure | Picture;
+      item: Caption | Figure | Picture;
     }
   | { type: 'branch'; id: number; mapId: string; topicId: string; start: Point }
   | { type: 'scene-frame'; id: number; start: Point; edit?: { grip: SceneFrameGrip; rect: Bounds } }
@@ -103,6 +104,7 @@ type Gesture =
     };
 type FrameGesture = Extract<Gesture, { type: 'scene-frame' }>;
 type Edit = { item: Caption | Figure; value: string; fresh: boolean };
+const editValue = (edit: Edit) => edit.item.kind === 'text' ? edit.value : edit.value.trimEnd();
 function gestureChanged(g: Gesture | null): boolean {
   if (g?.type === 'selectRect' || g?.type === 'lasso') return false;
   if (g?.type === 'erase') return g.ids.size > 0;
@@ -124,7 +126,27 @@ function textChanged(edit: Edit | null): boolean {
   if (!edit) return false;
   if (edit.fresh) return !!edit.value.trim();
   const original = edit.item.kind === 'text' ? edit.item.text : edit.item.label;
-  return edit.value !== original && edit.value.trimEnd() !== original;
+  return editValue(edit) !== original;
+}
+function captionEditorStyle(box: Caption, at: Point, zoom: number, view: { w: number; h: number }): CSSProperties {
+  const { width, height, lineHeight } = captionLayout(box);
+  const available = Math.max(1, view.w - 12);
+  const fittingZoom = box.width === undefined ? zoom : Math.min(zoom, available / width);
+  const scale = Math.max(12 / box.size, Math.min(96 / box.size, fittingZoom));
+  const w = Math.min(available, box.width === undefined ? Math.max(110, width * scale + 2) : width * scale);
+  const h = Math.max(lineHeight * scale, Math.min(height * scale, view.h * 0.7));
+  return {
+    left: Math.max(6, Math.min(at.x, view.w - w - 6)),
+    top: Math.max(6, Math.min(at.y, view.h - h - 6)),
+    width: w, height: h,
+    color: box.color,
+    fontFamily: boardFontFamily,
+    fontSize: box.size * scale,
+    fontWeight: captionWeight(box),
+    fontStyle: captionSlant(box),
+    lineHeight: `${lineHeight * scale}px`,
+    textAlign: box.align ?? 'left',
+  };
 }
 function frameAt(gesture: FrameGesture, point: Point, zoom: number) {
   const delta = { x: point.x - gesture.start.x, y: point.y - gesture.start.y };
@@ -277,7 +299,7 @@ export function BoardCanvas(p: Props) {
   }
   function withText(b: Board, e: Edit | null): Board {
     if (!e || !textChanged(e)) return b;
-    const value = e.value.trimEnd();
+    const value = editValue(e);
     if (e.fresh) return { ...b, items: [...b.items, { ...e.item, text: value } as Caption] };
     const old = b.items.find((i) => i.id === e.item.id);
     if (old?.kind === 'text' && old.text !== value)
@@ -323,7 +345,9 @@ export function BoardCanvas(p: Props) {
     if (g.type === 'move') return moveItems(b, g.ids, g.dx, g.dy);
     if (g.type !== 'resize') return b;
     const item = b.items.find((i) => i.id === g.item.id);
-    if (item && 'w' in item && !item.locked) return changeItem(b, { ...item, w: g.item.w, h: g.item.h });
+    if (!item || item.locked) return b;
+    if (g.item.kind === 'text') return item.kind === 'text' ? changeItem(b, { ...item, width: g.item.width }) : b;
+    if ('w' in item) return changeItem(b, { ...item, w: g.item.w, h: g.item.h });
     return b;
   }
   function finishGesture() {
@@ -730,7 +754,7 @@ export function BoardCanvas(p: Props) {
     }
     if (node.hasAttribute('data-resize') && primary) {
       const selected = b.items.find((i) => i.id === primary);
-      if ((selected?.kind === 'image' || selected?.kind === 'shape') && !selected.locked) {
+      if ((selected?.kind === 'image' || selected?.kind === 'shape' || selected?.kind === 'text') && !selected.locked) {
         gesture.current = {
           type: 'resize',
           id: e.pointerId,
@@ -783,7 +807,7 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (p.tool === 'text') {
-      begin({ kind: 'text', id: uid(), ...w, color: p.brush.color, size: p.brush.size, text: '' }, true);
+      begin({ kind: 'text', id: uid(), ...w, color: p.brush.color, size: p.brush.size, width: textBoxDefaultWidth, text: '' }, true);
       return;
     }
     if (p.tool === 'mind-map') {
@@ -913,7 +937,10 @@ export function BoardCanvas(p: Props) {
     }
     if (g.type !== 'resize') return;
     const i = g.original;
-    if (dx === 0 && dy === 0) g.item = i;
+    if (i.kind === 'text') {
+      const width = clampTextBoxWidth(captionLayout(i).width + dx);
+      g.item = !dx || width === i.width ? i : { ...i, width };
+    } else if (dx === 0 && dy === 0) g.item = i;
     else {
       const width = Math.max(20, i.w + dx);
       const height = i.kind === 'image'
@@ -949,7 +976,7 @@ export function BoardCanvas(p: Props) {
     chosen = shown.items.filter((i) => chosenIds.has(i.id)),
     selected = chosen.length === 1 ? chosen[0] : undefined;
   const box =
-    !p.present && !p.sceneFrame && chosen.length
+    !p.present && !p.sceneFrame && !edit && chosen.length
       ? union(chosen.map((i) => bounds(i, lines)))
       : undefined;
   const locks = protectedIds(shown.items);
@@ -961,7 +988,8 @@ export function BoardCanvas(p: Props) {
   while (spacing < 13) spacing *= 2;
   while (spacing > 36) spacing /= 2;
   const line = edit?.item;
-  const textSize = line?.kind === 'text' ? line.size : 18;
+  const captionGrip = !source && selected?.kind === 'text' && !selected.locked && (p.tool === 'select' || p.tool === 'text')
+    ? captionLayout(selected) : undefined;
   const sceneOutline = p.sceneFrame ? frameDraft ?? p.sceneFrame.rect : undefined;
   const annotationTool = p.annotations?.tool;
   const cursor = moving ? 'moving' : p.present ? (annotationTool === 'pen' || annotationTool === 'eraser' ? annotationTool : 'hand')
@@ -1058,6 +1086,7 @@ export function BoardCanvas(p: Props) {
           <Scene
             board={shown}
             interactive={!p.present && !p.sceneFrame}
+            editingCaption={line?.kind === 'text' ? line.id : undefined}
             focusedTopic={
               !p.present && !p.sceneFrame && p.tool === 'select' && primary && p.topicId
                 ? { mapId: primary, topicId: p.topicId }
@@ -1103,6 +1132,16 @@ export function BoardCanvas(p: Props) {
                 strokeDasharray={`${5 / z} ${4 / z}`}
                 pointerEvents="none"
               />
+              {captionGrip && selected?.kind === 'text' && (
+                <rect
+                  data-resize="text" aria-label="Redimensionar largura do texto"
+                  x={selected.x + captionGrip.width - 5 / z}
+                  y={selected.y + captionGrip.lineHeight / 2 - 7 / z}
+                  width={10 / z} height={14 / z} rx={2 / z}
+                  fill="white" stroke="#394ad0" strokeWidth={2 / z}
+                  style={{ cursor: 'ew-resize' }}
+                />
+              )}
               {p.tool === 'select' && !source && !selected?.locked && (selected?.kind === 'image' || selected?.kind === 'shape') && (
                 <rect
                   data-resize="true"
@@ -1157,23 +1196,26 @@ export function BoardCanvas(p: Props) {
         <textarea
           ref={field}
           aria-label={line.kind === 'text' ? 'Texto no quadro' : 'Rótulo da forma'}
-          className="inline-text"
-          style={{
+          className={'inline-text' + (line.kind === 'text' ? ' inline-caption' : '')}
+          wrap={line.kind === 'text' && line.width === undefined ? 'off' : 'soft'}
+          style={line.kind === 'text' ? captionEditorStyle({ ...line, text: edit.value },
+            { x: tx + line.x * z, y: ty + line.y * z }, z, view) : {
             left: tx + line.x * z,
             top: ty + line.y * z,
-            fontSize: Math.max(12, textSize * z),
-            width: Math.min(view.w * 0.8, Math.max(150, (line.kind === 'shape' ? line.w : 260) * z)),
+            fontSize: Math.max(12, 18 * z),
+            width: Math.min(view.w * 0.8, Math.max(150, line.w * z)),
             minHeight: Math.max(
               38,
-              Math.min(280, (edit.value.split('\n').length + 1) * textSize * z * 1.25),
+              Math.min(280, (edit.value.split('\n').length + 1) * 18 * z * 1.25),
             ),
           }}
-          maxLength={line.kind === 'shape' ? 2000 : 20000}
+          maxLength={line.kind === 'shape' ? 2000 : textBoxMaxLength}
           placeholder="Escreva aqui…"
           value={edit.value}
           onChange={(e) => editTo({ ...edit, value: e.target.value })}
           onBlur={finishEdit}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
             if (e.key === 'Escape') {
               e.preventDefault();
               e.stopPropagation();

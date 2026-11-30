@@ -17,6 +17,12 @@ A roda do mouse aplica zoom sobre o cursor. A mão, a tecla Espaço com arraste 
 
 Cada traço, arraste, passagem da borracha ou edição de texto concluída ocupa um passo em **Desfazer**. **Esc** cancela a edição em andamento. Ao voltar ao conteúdo da última gravação, o indicador volta a **Salvo na pasta**. Você pode navegar e sair do quadro livremente. Para reabri-lo com o novo enquadramento, clique em **Salvar** depois de ajustar a vista.
 
+### Caixas de texto
+
+As novas caixas começam com 320 pixels de largura e quebram as linhas automaticamente. Selecione uma caixa e arraste a alça da direita ou informe a **Largura** para reformatar o enunciado sem alterar o conteúdo. Deixe o campo vazio para usar a largura automática dos textos antigos, que só quebram nos pontos indicados com **Enter**. Alinhamento, negrito e itálico valem para a caixa inteira e são preservados ao salvar e exportar.
+
+Pressione **Enter** com a caixa selecionada ou dê um duplo clique para editar. Durante a escrita, **Enter** quebra a linha, **Ctrl+Enter** (ou **⌘+Enter**) conclui e **Esc** cancela. Você também pode concluir clicando fora do texto. Cada ajuste de largura ou estilo ocupa um passo próprio em **Desfazer**.
+
 ### Estojo de canetas e marca-textos
 
 Em **Estojo**, use **Novo** para guardar a configuração ativa. Você pode editar o nome, a cor e a espessura, mudar a opacidade do marca-texto ou escolher uma ou duas pontas de seta para a caneta. As setas acompanham a direção do traço. Reordene os favoritos para colocar os três mais usados no acesso rápido. O estojo fica salvo no perfil local e não precisa acompanhar o quadro para que os traços mantenham a aparência.
@@ -108,6 +114,7 @@ Se o aplicativo fechar inesperadamente, abra a mesma biblioteca. Em **Rascunhos 
 | Aplicar os três primeiros favoritos do estojo | 1 / 2 / 3 |
 | Texto / fluxograma / mapa mental / imagem | T / F / G / I |
 | Encerrar edição de texto | Ctrl+Enter ou clique fora do texto |
+| Editar caixa de texto selecionada | Enter |
 | Mover objeto selecionado | Setas, ou Shift+setas para passos maiores |
 | Acrescentar ou retirar da seleção / selecionar tudo | Shift+clique / Ctrl+A |
 | Agrupar / desagrupar | Ctrl+G / Ctrl+Shift+G |
@@ -144,12 +151,12 @@ Também é possível usar **Abrir arquivo** com uma aula em andamento. O editor 
 
 ### Contrato do formato .wbs
 
-Quadros sem mapas, cenas ou estilos novos continuam no formato **v1**, usado pelo aplicativo 0.1.0. Usamos **v2** para mapas, **v3** para cenas, **v4** para opacidade ou pontas de tinta e **v5** para tinta com pressão. O arquivo usa a versão mais alta exigida por seu conteúdo. O número em `board.json` evolui independentemente da versão do aplicativo.
+Quadros sem mapas, cenas ou estilos novos continuam no formato **v1**, usado pelo aplicativo 0.1.0. Usamos **v2** para mapas, **v3** para cenas, **v4** para opacidade ou pontas de tinta, **v5** para tinta com pressão e **v6** para caixas de texto formatadas ou de largura fixa. O arquivo usa a versão mais alta exigida por seu conteúdo. O número em `board.json` evolui independentemente da versão do aplicativo.
 
 | Entrada do ZIP | Contrato |
 | --- | --- |
 | `card.json` | Primeiro registro, gravado sem compressão. Contém `title`, `count` e uma `preview` opcional em data URL. A biblioteca lê no máximo os primeiros 64 KiB. Um cartão ausente ou ilegível permite listar a aula pelo nome do arquivo. |
-| `board.json` | JSON UTF-8 com `format` igual a `WhiteboardStruct`, `version` de `1` a `5`, `board` e `camera`. O quadro contém `id`, `title`, `created`, `grid`, `items` em ordem de desenho e `assets`, que associa cada ID de mídia ao tipo MIME. |
+| `board.json` | JSON UTF-8 com `format` igual a `WhiteboardStruct`, `version` de `1` a `6`, `board` e `camera`. O quadro contém `id`, `title`, `created`, `grid`, `items` em ordem de desenho e `assets`, que associa cada ID de mídia ao tipo MIME. |
 | `assets/<id>.<ext>` | Uma entrada por mídia usada. Dois objetos de imagem podem referenciar os mesmos bytes pelo campo `asset`. As extensões são `png`, `jpg`, `webp` e `gif`. |
 
 O leitor v1 aceita a ausência da grade (ligada), da câmera (centro em 0, 0 e zoom de 100%) e do catálogo de mídias (vazio). Uma referência de imagem exige a mídia correspondente. Arestas guardam os IDs das duas formas em `from` e `to`. IDs repetidos, relações sem destino ou valores inválidos impedem a abertura.
@@ -161,6 +168,8 @@ A v3 acrescenta `board.scenes`. Cada cena tem um `id` único no roteiro, um `tit
 A v4 mantém mapas e cenas e permite aos traços de tinta os campos opcionais `opacity` (0,05 a 1) e `tip` (`none`, `arrow` ou `both`). Quando ausentes, a aparência preserva o padrão anterior: marca-texto a 35%, caneta a 100% e sem pontas. Arquivos v1, v2 e v3 continuam abrindo sem alteração. Uma edição com opacidade personalizada ou ponta de seta é gravada como v4 para impedir que uma versão anterior descarte o novo estilo ao salvar.
 
 A v5 acrescenta `pressure` opcional em cada ponto de tinta, com valor de 0 a 1. Amostras sem esse campo têm pressão neutra, e um traço sem nenhuma amostra de pressão conserva o desenho de largura fixa. Arquivos v1 a v4 continuam abrindo. Um quadro com pressão exige um leitor v5 para que a largura variável seja preservada. Não se grava a preferência de toque no quadro.
+
+A v6 acrescenta `width` (48 a 20.000 unidades do quadro), `align` (`left`, `center` ou `right`), `bold` e `italic` opcionais a objetos `text`. Sem `width`, a caixa usa a largura da maior linha explícita, como na v0.1.0. O padrão é texto à esquerda, sem negrito nem itálico. A quebra automática é calculada na leitura e nunca modifica o valor de `text`. Arquivos v1 a v5 continuam abrindo sem conversão de largura.
 
 Os objetos, exceto as setas, aceitam dois campos opcionais em todas as versões. `group` guarda o ID do grupo de um nível ao qual o objeto pertence. `locked: true` indica um objeto bloqueado. Um leitor que ignore esses campos abre a aula com todo o conteúdo. Por isso, eles não exigem uma nova versão do formato.
 

@@ -22,6 +22,7 @@ from scenes_smoke import check_scene_previews, check_scenes
 from scene_frames_smoke import check_scene_frames
 from presentation_smoke import check_free_presentation, check_scene_presentation
 from presentation_annotations_smoke import check_incorporated_annotations, check_scene_annotations
+from text_box_smoke import check_legacy_text_width, check_text_boxes
 from presets_smoke import check_presets
 from pen_smoke import check_palm_and_eraser, check_pressure_ink
 from laser_smoke import check_laser_fullscreen, check_laser_presentation
@@ -128,7 +129,7 @@ def run(browser, url, output):
     download.value.save_as(package)
     with ZipFile(package) as z:
         manifest = json.loads(z.read("board.json"))
-        assert manifest["version"] == 1  # Basic pen and marker styles still open in older readers.
+        assert manifest["version"] == 6  # New captions use a fixed width by default.
         assert manifest["board"]["title"] == "Aula de geometria"
         assert len([n for n in z.namelist() if n.startswith("assets/")]) == 2
         assert any(i.get("x", 0)>1900 for i in manifest["board"]["items"])
@@ -491,6 +492,8 @@ def main():
             check_stacking(browser, url)
             check_locked_map(browser, url)
             check_history(browser, url)
+            check_text_boxes(browser, url, Path(tmp))
+            check_legacy_text_width(browser, url, ROOT / "tests" / "fixtures" / "whiteboardstruct-0.1.0.wbs")
             check_recovery(browser, url, PNG)
             check_recovery_folders(browser, url, ROOT / "tests" / "fixtures" / "whiteboardstruct-0.1.0.wbs")
             check_legacy_board(browser, url, Path(tmp))

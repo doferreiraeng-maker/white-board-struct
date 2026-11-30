@@ -5,13 +5,13 @@ import { imageTypes, MAX_IMAGE, validImage } from './archive';
 import { scenePreviewFrame } from './png-size';
 import type { PngFrame } from './png-size';
 import { paintOrder } from './stacking';
+import { boardFontFamily, captionFont, captionLayout, captionSlant, captionWeight, prepareBoardFonts } from './text-box';
 
 export const boardPaper = '#fefefd';
 export const boardGrid = { size: 24, center: 1.5, radius: 1, color: '#d5d7de' };
 const shapeStroke = 2.5;
 const edgeStroke = 2.6;
 const mapLinkStroke = 2.5;
-const captionBaseline = (size: number, line: number) => size * (0.92 + line * 1.25);
 const shapeBaseline = (height: number, lines: number, line: number) => height / 2 + (line - (lines - 1) / 2) * 22 + 6;
 
 function useImages(assets: Board['assets']) {
@@ -157,8 +157,8 @@ export const InkPaths = memo(function InkPaths({ ink }: { ink: Ink }) {
   );
 });
 
-const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive }: {
-  i: Item; line?: [Point, Point]; url?: string; activeTopic?: string; interactive?: boolean;
+const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive, editingCaption }: {
+  i: Item; line?: [Point, Point]; url?: string; activeTopic?: string; interactive?: boolean; editingCaption?: boolean;
 }) {
   if (i.kind === 'mind-map') return <MindMapGlyph map={i} activeTopic={activeTopic} interactive={interactive} />;
   if (i.kind === 'edge') {
@@ -185,20 +185,22 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive }: {
   } else if (i.kind === 'image') {
     child = <image href={url} width={i.w} height={i.h} preserveAspectRatio="none" aria-label={i.alt} />;
   } else if (i.kind === 'text') {
+    const { box, lines } = captionLayout(i);
     child = (
-      <text
-        fill={i.color}
-        fontSize={i.size}
-        fontWeight="500"
-        xmlSpace="preserve"
-        pointerEvents="bounding-box"
-      >
-        {i.text.split('\n').map((l, n) => (
-          <tspan key={n} x={0} y={captionBaseline(i.size, n)}>
-            {l || ' '}
-          </tspan>
-        ))}
-      </text>
+      <g visibility={editingCaption ? 'hidden' : undefined}>
+        <rect x={box.x} y={box.y} width={box.w} height={box.h} fill="transparent" data-text-box="" />
+        <text
+          fill={i.color}
+          fontFamily={boardFontFamily}
+          fontSize={i.size}
+          fontWeight={captionWeight(i)}
+          fontStyle={captionSlant(i)}
+          xmlSpace="preserve"
+          pointerEvents="none"
+        >
+          {lines.map((line, n) => <tspan key={n} x={line.x} y={line.y}>{line.text || ' '}</tspan>)}
+        </text>
+      </g>
     );
   } else {
     const paint = { fill: figureFill(i.color), stroke: i.color, strokeWidth: shapeStroke };
@@ -233,10 +235,11 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive }: {
     </g>
   );
 });
-export function Scene({ board, focusedTopic, interactive }: {
+export function Scene({ board, focusedTopic, interactive, editingCaption }: {
   board: Board;
   focusedTopic?: { mapId: string; topicId: string };
   interactive: boolean;
+  editingCaption?: string;
 }) {
   const urls = useImages(board.assets),
     lines = edges(board);
@@ -244,6 +247,7 @@ export function Scene({ board, focusedTopic, interactive }: {
     <>
       {paintOrder(board.items).map((i) => (
         <Glyph
+          editingCaption={editingCaption === i.id}
           key={i.id}
           i={i}
           line={i.kind === 'edge' ? lines.get(i.id) : undefined}
@@ -301,14 +305,10 @@ function drawMindMap(ctx: CanvasRenderingContext2D, map: MindMap) {
     lines.forEach((line, n) => ctx.fillText(line, x + w / 2, y + topicBaseline(h, lines.length, n)));
   }
 }
-export async function prepareRasterFonts() {
-  await Promise.all([500, 600].map(weight => document.fonts.load(`${weight} 16px Barlow`)));
-}
-
 const pad = (b: Bounds, inset: number): Bounds =>
   ({ x: b.x - inset, y: b.y - inset, w: b.w + 2 * inset, h: b.h + 2 * inset });
 
-function paintedBounds(item: Item, lines: ReturnType<typeof edges>, measure: CanvasRenderingContext2D): Bounds | undefined {
+function paintedBounds(item: Item, lines: ReturnType<typeof edges>): Bounds | undefined {
   if (item.kind === 'edge') {
     const line = lines.get(item.id);
     if (!line) return;
@@ -331,27 +331,13 @@ function paintedBounds(item: Item, lines: ReturnType<typeof edges>, measure: Can
     return { x: box.x - x, y: box.y - y, w: box.w + 2 * x, h: box.h + 2 * y };
   }
   if (item.kind === 'mind-map') return pad(box, mapLinkStroke / 2);
-  if (item.kind !== 'text') return box;
-
-  // Glyph ink can overhang its advance and exceed the nominal ascent, notably with accents.
-  measure.font = `500 ${item.size}px Barlow, sans-serif`;
-  let left = box.x, right = box.x + box.w, top = box.y, bottom = box.y + box.h;
-  item.text.split('\n').forEach((line, n) => {
-    const m = measure.measureText(line), y = item.y + captionBaseline(item.size, n);
-    left = Math.min(left, item.x - m.actualBoundingBoxLeft);
-    right = Math.max(right, item.x + m.actualBoundingBoxRight);
-    top = Math.min(top, y - m.actualBoundingBoxAscent);
-    bottom = Math.max(bottom, y + m.actualBoundingBoxDescent);
-  });
-  return { x: left, y: top, w: right - left, h: bottom - top };
+  return box;
 }
 
 type RasterScope = { selection: ReadonlySet<string> } | { clip: Bounds };
 type RasterBoard = Pick<Board, 'items' | 'assets' | 'grid'>;
 function rasterizer(board: RasterBoard, reuseBounds = false) {
   const lines = edges(board);
-  const measure = document.createElement('canvas').getContext('2d');
-  if (!measure) throw new Error('Não foi possível preparar a imagem.');
   const boxes = reuseBounds ? new Map<Item, Bounds>() : undefined;
   return (scope?: RasterScope) => {
     const selection = scope && 'selection' in scope ? scope.selection : undefined;
@@ -362,7 +348,7 @@ function rasterizer(board: RasterBoard, reuseBounds = false) {
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
     for (const item of items) {
       const cached = boxes?.get(item);
-      const b = cached ?? paintedBounds(item, lines, measure);
+      const b = cached ?? paintedBounds(item, lines);
       if (!b) continue;
       if (!cached) boxes?.set(item, b);
       if (clip) {
@@ -422,8 +408,8 @@ async function paintScene(ctx: CanvasRenderingContext2D, scene: RasterScene) {
       }
     } else if (i.kind === 'text') {
       ctx.fillStyle = i.color;
-      ctx.font = `500 ${i.size}px Barlow, sans-serif`;
-      i.text.split('\n').forEach((l, n) => ctx.fillText(l, 0, captionBaseline(i.size, n)));
+      ctx.font = captionFont(i);
+      for (const { text, x, y } of captionLayout(i).lines) ctx.fillText(text, x, y);
     } else if (i.kind === 'shape') {
       ctx.beginPath();
       if (i.shape === 'terminal') ctx.ellipse(i.w / 2, i.h / 2, i.w / 2, i.h / 2, 0, 0, Math.PI * 2);
@@ -522,7 +508,7 @@ export function createSceneThumbnailRenderer(board: RasterBoard) {
     const task = tail.then(async () => {
       if (signal.aborted) return;
       if (!rasterize) {
-        await prepareRasterFonts();
+        await prepareBoardFonts();
         if (signal.aborted) return;
         rasterize = rasterizer(board, true);
       }
@@ -534,7 +520,7 @@ export function createSceneThumbnailRenderer(board: RasterBoard) {
 }
 
 export async function thumbnail(board: Board): Promise<string | undefined> {
-  await prepareRasterFonts();
+  await prepareBoardFonts();
   const scene = rasterScene(board);
   const b = scene.box;
   if (!b) return;

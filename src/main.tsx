@@ -5,7 +5,10 @@ import '@fontsource/barlow/latin-400.css';
 import '@fontsource/barlow/latin-500.css';
 import '@fontsource/barlow/latin-600.css';
 import '@fontsource/barlow/latin-700.css';
+import '@fontsource/barlow/latin-500-italic.css';
+import '@fontsource/barlow/latin-700-italic.css';
 import { uid } from './model';
+import { prepareBoardFonts } from './text-box';
 import { Editor } from './Editor';
 import { Setup, Library } from './Library';
 import type { OpenBoard, Workspace } from './storage';
@@ -59,4 +62,4 @@ function App() {
   );
 }
 const render = () => createRoot(document.getElementById('root')!).render(<App />);
-void document.fonts.load('600 16px Barlow').then(render, render);
+void prepareBoardFonts().then(render, render);

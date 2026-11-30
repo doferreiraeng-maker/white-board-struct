@@ -4,6 +4,7 @@ import { minMapFitZoom, defaultGrid, initialCamera, MAX_MIND_MAP_LABEL, MAX_MIND
 import type { Asset, Board, BoardDocument, BoardScene, Camera, Item, MindMapTopic } from './model.ts';
 import { isSceneRect, MAX_SCENE_TITLE } from './board-scenes.ts';
 import { hasInkPressure } from './ink-pressure.ts';
+import { hasTextBoxStyle, textBoxMaxLength, textBoxMaxWidth, textBoxMinWidth } from './text-box.ts';
 
 export const EXT = '.wbs';
 export const MAX_ARCHIVE = 128 * 1024 * 1024;
@@ -84,7 +85,10 @@ function isItem(v: unknown): v is Item {
       v.points.length > 0 &&
       v.points.every(inkPoint)
     );
-  if (v.kind === 'text') return color(v.color) && string(v.text, 20000) && positive(v.size, 512);
+  if (v.kind === 'text') return color(v.color) && string(v.text, textBoxMaxLength) && positive(v.size, 512) &&
+    (v.width === undefined || (number(v.width) && v.width >= textBoxMinWidth && v.width <= textBoxMaxWidth)) &&
+    (v.align === undefined || v.align === 'left' || v.align === 'center' || v.align === 'right') &&
+    (v.bold === undefined || typeof v.bold === 'boolean') && (v.italic === undefined || typeof v.italic === 'boolean');
   if (!positive(v.w, 1e10) || !positive(v.h, 1e10)) return false;
   if (v.kind === 'shape')
     return (
@@ -176,9 +180,12 @@ function writeManifest(board: Board, camera: Camera, assets: Record<string, stri
   const { id, title, created, grid, items, scenes } = board;
   const maps = items.filter((item) => item.kind === 'mind-map');
   if (!maps.every(isItem)) throw broken();
+  const captions = items.filter(item => item.kind === 'text');
+  if (!captions.every(isItem)) throw broken();
   if (scenes && !validScenes(scenes)) throw broken();
   const hasScenes = !!scenes?.length;
-  const version = items.some(item => item.kind === 'ink' && hasInkPressure(item.points)) ? 5
+  const version = captions.some(hasTextBoxStyle) ? 6
+    : items.some(item => item.kind === 'ink' && hasInkPressure(item.points)) ? 5
     : items.some(item => item.kind === 'ink' && (item.opacity !== undefined || item.tip !== undefined)) ? 4
     : hasScenes ? 3 : maps.length ? 2 : 1;
   const bytes = strToU8(
@@ -248,12 +255,12 @@ function readManifest(raw: Uint8Array) {
   if (!object(manifest) || manifest.format !== FORMAT) throw broken();
   const version = manifest.version;
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) throw broken();
-  if (version === 1 || version === 2 || version === 3 || version === 4 || version === 5)
+  if (version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6)
     return normalizeManifest(manifest, version);
   throw new Error(`O formato .wbs v${version} precisa de uma versão mais recente do WhiteboardStruct.`);
 }
 
-function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2 | 3 | 4 | 5) {
+function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2 | 3 | 4 | 5 | 6) {
   const b = manifest.board;
   if (!object(b)) throw broken();
   const grid = b.grid === undefined ? defaultGrid : b.grid;
@@ -277,6 +284,7 @@ function normalizeManifest(manifest: Record<string, unknown>, version: 1 | 2 | 3
   const items = b.items.map(item => item.kind === 'mind-map' ? withBranchSides(item) : item);
   if (version === 1 && items.some((i) => i.kind === 'mind-map')) throw broken();
   if (version < 5 && items.some(item => item.kind === 'ink' && hasInkPressure(item.points))) throw broken();
+  if (version < 6 && items.some(item => item.kind === 'text' && hasTextBoxStyle(item))) throw broken();
   if (new Set(items.map((i) => i.id)).size !== items.length) throw broken();
   const shapes = new Set(items.filter((i) => i.kind === 'shape').map((i) => i.id));
   if (items.some((i) => i.kind === 'edge' && (!shapes.has(i.from) || !shapes.has(i.to)))) throw broken();

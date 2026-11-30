@@ -3,7 +3,8 @@ import { fileStem } from './archive';
 import type { Board } from './model';
 import { planPng } from './png-size';
 import type { PngFrame } from './png-size';
-import { prepareRasterFonts, rasterScene, renderPng } from './scene';
+import { rasterScene, renderPng } from './scene';
+import { prepareBoardFonts } from './text-box';
 import { exportPng } from './storage';
 import { Modal, errorMessage } from './ui';
 
@@ -39,7 +40,7 @@ export function ExportDialog({ board, selected, onExportBoard, onExported, onClo
   useEffect(() => {
     if (format !== 'png' || fonts !== 'loading') return;
     let active = true;
-    void prepareRasterFonts().then(() => {
+    void prepareBoardFonts().then(() => {
       if (active) setFonts('ready');
     }, () => {
       if (active) setFonts('error');

@@ -812,13 +812,17 @@ kbd {
   font-size: 13px;
   color: var(--sub);
 }
-.size-select select {
+.size-select :is(select, .text-box-width) {
   border: none;
   background: #f4f5f9;
   padding: 3px;
   border-radius: 4px;
   font-size: 13px;
 }
+.text-box-width { width: 68px; }
+.text-box-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; min-width: 0; }
+.text-box-controls .icon-button { width: 30px; height: 30px; }
+.text-box-controls .icon-button svg { width: 16px; height: 16px; }
 .tool-presets {
   display: flex;
   align-items: center;
@@ -1198,6 +1202,18 @@ dialog[aria-label="Estojo de ferramentas"] { width: min(720px, calc(100vw - 28px
   max-width: 90vw;
   border-radius: 3px;
 }
+.inline-caption {
+  border: 0;
+  outline: 1px solid var(--primary);
+  padding: 0;
+  max-width: none;
+  resize: none;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+  tab-size: 1;
+  scrollbar-width: none;
+}
+.inline-caption[wrap="off"] { white-space: pre; overflow-wrap: normal; }
 .presentation-exit {
   position: static;
   min-height: 32px;
