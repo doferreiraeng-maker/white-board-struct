@@ -23,11 +23,13 @@ export function FlowReviewPanel({board,selected,onPick,onClose}:{board:Board;sel
     <p>A revisão não altera o conteúdo. Um ciclo intencional com saída e vários finais são aceitos.</p>
     <label>Alcance da revisão<select ref={first} value={scope} onChange={e=>{setScope(e.target.value);setAutoStart(true);setAutoEnd(true);setChosen(selected)}}><option value="all">Fluxograma inteiro</option><option value="selection">Seleção capturada</option></select></label>
     {scope==='selection'&&<button type="button" className="btn outline" onClick={()=>{setChosen(selected);setAutoStart(true);setAutoEnd(true)}}>Usar seleção atual</button>}
+    <details><summary>Configurar entradas e finais</summary>
+    <p>{result.starts.length} entrada(s) · {result.finals.length} final(is) escolhido(s)</p>
     <label className="review-auto"><input type="checkbox" checked={autoStart} onChange={e=>setAutoStart(e.target.checked)}/>Entradas automáticas</label>
     <label>Entradas do fluxo<select multiple size={3} value={result.starts} onChange={e=>{setStarts(values(e.target));setAutoStart(false)}}>{result.graph.nodes.map((n,i)=><option key={n.id} value={n.id}>{n.label||`Etapa ${i+1}`}</option>)}</select></label>
     <label className="review-auto"><input type="checkbox" checked={autoEnd} onChange={e=>setAutoEnd(e.target.checked)}/>Finais automáticos</label>
     <label>Finais do fluxo<select multiple size={3} value={result.finals} onChange={e=>{setEnds(values(e.target));setAutoEnd(false)}}>{result.graph.nodes.map((n,i)=><option key={n.id} value={n.id}>{n.label||`Etapa ${i+1}`}</option>)}</select></label>
-    <small>Nas listas, Ctrl/Cmd permite escolher várias etapas. Trocar entradas ou finais recalcula os achados.</small>
+    <small>Nas listas, Ctrl/Cmd permite escolher várias etapas. Trocar entradas ou finais recalcula os achados.</small></details>
     <p role="status">{result.graph.nodes.length} etapas · {visible.filter(f=>f.kind==='structure').length} achado(s) estrutural(is) · {visible.filter(f=>f.kind==='suggestion').length} sugestão(ões)</p>
     {result.messages.map(m=><p className="review-message" key={m}>{m}</p>)}
     {findings('structure')}{findings('suggestion')}

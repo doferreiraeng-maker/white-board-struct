@@ -23,7 +23,7 @@ def check_flow_review(browser,url,output):
         expect(missing).to_have_count(0);button(panel,'Restaurar sugestões').click();expect(missing).to_be_visible()
         missing.locator('button').first.click();label=page.get_by_label('Rótulo da conexão',exact=True);label.fill('Não');label.press('Enter');expect(missing).to_have_count(0)
         drawing.focus();drawing.press('Control+z');expect(missing).to_be_visible();drawing.press('Control+y');expect(missing).to_have_count(0)
-        panel.get_by_label('Entradas do fluxo').select_option(['c']);panel.get_by_label('Finais do fluxo').select_option(['a'])
+        panel.locator('summary').click();panel.get_by_label('Entradas do fluxo').select_option(['c']);panel.get_by_label('Finais do fluxo').select_option(['a'])
         expect(panel.locator('[data-flow-finding="unreachable:a"]')).to_have_count(1);cycle=panel.locator('[data-flow-finding^="cycle-without-exit"]');expect(cycle).to_have_count(1)
         page.screenshot(path=output/'revisar-fluxo.png',full_page=True)
         button(page,'Fluxograma').click();button(page,'Conectar').click()
