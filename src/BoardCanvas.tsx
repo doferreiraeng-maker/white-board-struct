@@ -30,6 +30,8 @@ import { boardFontFamily, captionLayout, captionSlant, captionWeight, clampTextB
 import type { CaptionContent } from './text-box';
 import { appendNoteInk, eraseNoteInk, noteDefaultWidth, noteLayout, noteMaxWidth, noteMinWidth, notePapers } from './notes';
 import type { ViewSize } from './minimap';
+import { ConnectionLayer } from './ConnectionLayer';
+import type { ConnectionActions } from './ConnectionLayer';
 
 const branchPrefix = 'WhiteboardStruct/branch-v1:';
 let localBranch = '';
@@ -197,8 +199,9 @@ export function BoardCanvas(p: Props) {
   const spaceTap = useRef<{ mapId: string; id: string } | null>(null);
   const space = useRef(false),
     [moving, setMoving] = useState(false);
-  const [draft, setDraftState] = useState<Board | null>(null),
-    [source, setSource] = useState<string | null>(null);
+  const [draft, setDraftState] = useState<Board | null>(null);
+  const connections = useRef<ConnectionActions>(null);
+  const [connectionAt, setConnectionAt] = useState<Point>();
   const [annotationDraft, setAnnotationDraft] = useState<readonly Ink[] | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null),
     editRef = useRef<Edit | null>(null);
@@ -363,7 +366,7 @@ export function BoardCanvas(p: Props) {
     pens.current.clear();
     resetGesture();
     editTo(null);
-    setSource(null);
+    connections.current?.cancel();
   }
   function withGesture(b: Board, g: Gesture | null): Board {
     if (!g || !gestureChanged(g)) return b;
@@ -521,9 +524,6 @@ export function BoardCanvas(p: Props) {
     if (next && (next.x !== current.x || next.y !== current.y || next.zoom !== current.zoom))
       setCamera(next, 'presentation-fit');
   }, [p.presentationRect, view, setCamera]);
-  useEffect(() => {
-    setSource(null);
-  }, [p.tool]);
   useEffect(() => {
     const el = host.current!;
     const wheel = (e: WheelEvent) => {
@@ -905,20 +905,7 @@ export function BoardCanvas(p: Props) {
       return;
     }
     if (p.tool === 'connect' && item?.kind === 'shape') {
-      if (!source) {
-        setSource(item.id);
-        return;
-      }
-      if (
-        source !== item.id &&
-        b.items.some((i) => i.id === source) &&
-        !b.items.some((i) => i.kind === 'edge' && i.from === source && i.to === item.id)
-      ) {
-        const line: Item = { id: uid(), kind: 'edge', from: source, to: item.id, color: p.brush.color };
-        p.change({ ...b, items: [...b.items, line] });
-        p.select(line.id);
-      }
-      setSource(null);
+      connections.current?.choose(item.id, 'auto');
     }
   }
   function pointerMove(e: ReactPointerEvent<SVGSVGElement>) {
@@ -926,6 +913,7 @@ export function BoardCanvas(p: Props) {
         (!touches.current.has(e.pointerId) || (!p.drawWithFinger && pens.current.size))) return;
     const pos = { x: e.clientX, y: e.clientY };
     pointer.current = pos;
+    if (p.tool === 'connect') setConnectionAt(toWorld(pos));
     if (p.tool === 'eraser' || gesture.current?.type === 'erase-segment') setEraserAt(toWorld(pos));
     if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, pos);
     const g = gesture.current;
@@ -1073,7 +1061,7 @@ export function BoardCanvas(p: Props) {
   const shown = p.projected ? { ...full, items: p.focusMode ? [p.projected] :
     full.items.map(i => i.id === p.projected!.id ? p.projected! : i) } : full;
   const lines = edges(shown),
-    chosenIds = new Set(source ? [source] : p.selected),
+    chosenIds = new Set(p.selected),
     chosen = shown.items.filter((i) => chosenIds.has(i.id)),
     selected = chosen.length === 1 ? chosen[0] : undefined;
   const box =
@@ -1088,9 +1076,9 @@ export function BoardCanvas(p: Props) {
   const background = appearance(shown), pattern = patternOrigin(p.camera, view.w, view.h, background.step);
   const line = edit?.item;
   const editingNote = noteDraft && noteLayout(noteDraft);
-  const captionGrip = !source && selected?.kind === 'text' && !selected.locked && (p.tool === 'select' || p.tool === 'text')
+  const captionGrip = selected?.kind === 'text' && !selected.locked && (p.tool === 'select' || p.tool === 'text')
     ? captionLayout(selected) : undefined;
-  const noteGrip = !source && selected?.kind === 'note' && !selected.locked && p.tool === 'select'
+  const noteGrip = selected?.kind === 'note' && !selected.locked && p.tool === 'select'
     ? noteLayout(selected) : undefined;
   const sceneOutline = p.sceneFrame ? frameDraft ?? p.sceneFrame.rect : undefined;
   const annotationTool = p.annotations?.tool;
@@ -1125,6 +1113,11 @@ export function BoardCanvas(p: Props) {
         role="application"
         aria-label="Quadro branco infinito"
         tabIndex={0}
+        onKeyDownCapture={e => {
+          if (e.key === 'Escape' && connections.current?.pending()) {
+            e.preventDefault(); e.stopPropagation(); connections.current.cancel();
+          }
+        }}
         onFocus={(e) => {
           if (p.present || p.sceneFrame || !(e.target instanceof SVGElement)) return;
           const topicId = e.target.getAttribute('data-topic');
@@ -1250,7 +1243,7 @@ export function BoardCanvas(p: Props) {
                   width={10 / z} height={14 / z} rx={2 / z} fill="white" stroke="#394ad0"
                   strokeWidth={2 / z} style={{ cursor: 'ew-resize' }} />
               )}
-              {p.tool === 'select' && !source && !selected?.locked && (selected?.kind === 'image' || selected?.kind === 'shape' || selected?.kind === 'equation') && (
+              {p.tool === 'select' && !selected?.locked && (selected?.kind === 'image' || selected?.kind === 'shape' || selected?.kind === 'equation') && (
                 <rect
                   data-resize="true"
                   aria-label="Redimensionar"
@@ -1342,11 +1335,13 @@ export function BoardCanvas(p: Props) {
           }}
         />
       )}
-      {p.tool === 'connect' && !p.present && !p.sceneFrame && (
-        <div className="connection-hint">
-          {source ? 'Clique na forma de destino' : 'Clique na forma de origem'}
-        </div>
-      )}
+      {!p.present && !p.sceneFrame && <ConnectionLayer board={shown} current={p.current} tool={p.tool}
+        selected={p.selected} z={z} tx={tx} ty={ty} cursor={connectionAt} color={p.brush.color}
+        change={p.change} select={id => p.select(id)} api={connections}
+        focus={id => {
+          const shape = id ? area.current?.querySelector<SVGGElement>(`[data-item="${CSS.escape(id)}"]`) : undefined;
+          (shape ?? area.current)?.focus({ preventScroll: true });
+        }} />}
     </div>
   );
 }

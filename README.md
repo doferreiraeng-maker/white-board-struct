@@ -1,5 +1,25 @@
 # WhiteboardStruct
 
+### Portas e reconexão de setas
+
+Em **Fluxograma → Conectar**, escolha uma porta Norte, Leste, Sul ou Oeste da
+origem e depois uma do destino. Os círculos aceitam clique, toque e Enter/Espaço
+com foco pelo teclado. Clicar no centro das formas conserva a ancoragem automática
+das setas antigas. A prévia acompanha o ponteiro; Esc cancela e devolve o foco à
+forma de origem, sem alterar a ligação anterior.
+
+Com uma seta selecionada, arraste a alça da origem ou do destino para outra porta
+ou forma. Soltar no vazio ou Esc cancela. Para fazer a mesma edição sem arrastar,
+use os campos **Forma de origem/destino** e **Porta de origem/destino** do painel
+Conexões. Cada alteração concluída pode ser desfeita. Excluir uma forma também
+retira suas ligações; desfazer restaura o conjunto. Ligações protegidas por duas
+formas bloqueadas permanecem imutáveis.
+
+Portas explícitas são guardadas no `.wbs` v11. Arquivos v1–v10 continuam aceitos;
+as ligações sem portas permanecem automáticas. Movimento e redimensionamento
+recalculam as pontas na borda do retângulo, elipse ou losango. O histórico, a
+cópia entre quadros, as miniaturas e o PNG preservam essa geometria.
+
 ### Recortar, girar e descrever imagens
 
 Selecione uma imagem e use **Editar imagem**, Enter ou duplo clique. Arraste os

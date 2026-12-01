@@ -47,7 +47,9 @@ export type Equation = Protection & Bounds & { id: string; kind: 'equation'; sou
 // A connector follows its shapes and is protected when both of them are locked.
 export type Edge = {
   id: string; kind: 'edge'; from: string; to: string; color: string; group?: undefined; locked?: undefined;
+  fromPort?: Port; toPort?: Port;
 };
+export type Port = 'auto' | 'north' | 'east' | 'south' | 'west';
 export type BranchLayout = 'org' | 'list';
 export type MapLayoutMode = 'radial' | BranchLayout;
 type BranchSide = 'left' | 'right';
@@ -426,7 +428,12 @@ export function paintedInkBounds(ink: Ink): Bounds {
   return withInkTips(ink, left, top, right, bottom);
 }
 const center = (b: Bounds) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
-function anchor(figure: Figure, towards: Point): Point {
+export function anchor(figure: Figure, towards: Point, port: Port = 'auto'): Point {
+  if (port !== 'auto') {
+    const c = center(figure);
+    return { x: c.x + (port === 'east' ? figure.w / 2 : port === 'west' ? -figure.w / 2 : 0),
+      y: c.y + (port === 'south' ? figure.h / 2 : port === 'north' ? -figure.h / 2 : 0) };
+  }
   const c = center(figure),
     dx = towards.x - c.x,
     dy = towards.y - c.y;
@@ -446,7 +453,7 @@ export function edges(board: Pick<Board, 'items'>): Map<string, [Point, Point]> 
     if (e.kind === 'edge') {
       const a = shapes.get(e.from),
         b = shapes.get(e.to);
-      if (a && b) lines.set(e.id, [anchor(a, center(b)), anchor(b, center(a))]);
+      if (a && b) lines.set(e.id, [anchor(a, center(b), e.fromPort), anchor(b, center(a), e.toPort)]);
     }
   return lines;
 }
