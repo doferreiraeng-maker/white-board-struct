@@ -26,8 +26,9 @@ export function ConnectionLayer({ board, current, tool, selected, z, tx, ty, cur
   const from = shapes.find(i => i.id === source?.id);
   const cancel = () => {
     const id = source?.id;
+    const active = !!source || !!end || !!drag;
     setSource(undefined); setEnd(undefined); setDrag(undefined); dragging.current = undefined;
-    focus(id);
+    if (active) focus(id);
   };
   function choose(id: string, port: Port) {
     const b = current();
