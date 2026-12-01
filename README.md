@@ -1,5 +1,20 @@
 # WhiteboardStruct
 
+### Equações editáveis
+
+Use **Equação** (Q), clique no quadro e edite a fonte LaTeX. Fração, Raiz e
+Potência inserem exemplos editáveis. A prévia é local; uma fonte incompleta ou
+inválida permanece no editor com diagnóstico, sem substituir a última equação
+válida. Cancelar conserva o quadro. Duplo clique, Enter na seleção ou Editar
+equação reabrem a fonte. É possível mover e redimensionar proporcionalmente,
+copiar entre quadros e desfazer. Não há avaliação numérica ou simbólica.
+
+O `.wbs` v9 guarda fonte, tamanho, cor e dimensões; o desenho é regenerado ao abrir.
+Arquivos v1–v8 continuam aceitos. Tela, miniatura e PNG usam SVG autônomo com os
+caracteres incorporados. O renderizador MathJax 3.2.2 (Apache-2.0) é empacotado em
+um módulo separado, carregado apenas quando necessário, sem CDN ou serviço externo.
+São habilitados os pacotes TeX base/AMS, com limites de fonte, macros e cache.
+
 ### Régua e retas
 
 O botão **Régua** mostra uma borda móvel, graduada em unidades do quadro.
@@ -224,7 +239,7 @@ Quadros sem mapas, cenas ou estilos novos continuam no formato **v1**, usado pel
 | Entrada do ZIP | Contrato |
 | --- | --- |
 | `card.json` | Primeiro registro, gravado sem compressão. Contém `title`, `count` e uma `preview` opcional em data URL. A biblioteca lê no máximo os primeiros 64 KiB. Um cartão ausente ou ilegível permite listar a aula pelo nome do arquivo. |
-| `board.json` | JSON UTF-8 com `format` igual a `WhiteboardStruct`, `version` de `1` a `8`, `board` e `camera`. O quadro contém `id`, `title`, `created`, `grid`, `items` em ordem de desenho e `assets`, que associa cada ID de mídia ao tipo MIME. A partir de v7, `background` opcional guarda `style`, `color` e `step`, e `snap` opcional guarda o encaixe. |
+| `board.json` | JSON UTF-8 com `format` igual a `WhiteboardStruct`, `version` de `1` a `9`, `board` e `camera`. O quadro contém `id`, `title`, `created`, `grid`, `items` em ordem de desenho e `assets`, que associa cada ID de mídia ao tipo MIME. A partir de v7, `background` opcional guarda `style`, `color` e `step`, e `snap` opcional guarda o encaixe. Em v9, equações guardam fonte LaTeX, tamanho, cor e dimensões. |
 | `assets/<id>.<ext>` | Uma entrada por mídia usada. Dois objetos de imagem podem referenciar os mesmos bytes pelo campo `asset`. As extensões são `png`, `jpg`, `webp` e `gif`. |
 
 O leitor v1 aceita a ausência da grade (ligada), da câmera (centro em 0, 0 e zoom de 100%) e do catálogo de mídias (vazio). Uma referência de imagem exige a mídia correspondente. Arestas guardam os IDs das duas formas em `from` e `to`. IDs repetidos, relações sem destino ou valores inválidos impedem a abertura.

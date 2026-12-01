@@ -39,6 +39,7 @@ import {
   BookmarkPlus,
   LassoSelect,
   StickyNote,
+  SquareFunction,
   Map as MapIcon,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -83,6 +84,9 @@ import { arrange, arrangeLabels, arrangementUnits } from './arrange';
 import type { ArrangeAction } from './arrange';
 import { appearance } from './background';
 import { BackgroundDialog } from './BackgroundDialog';
+import { EquationDialog } from './EquationDialog';
+import type { Equation } from './model';
+
 import { rulerAngle } from './ruler';
 import type { Ruler } from './ruler';
 import { reorderStack, stackingLabels } from './stacking';
@@ -185,6 +189,7 @@ const tools: { id: Tool | 'image'; name: string; key: string; icon: LucideIcon }
   { id: 'marker', name: 'Marca-texto', key: 'M', icon: Highlighter },
   { id: 'eraser', name: 'Borracha', key: 'E', icon: Eraser },
   { id: 'text', name: 'Texto', key: 'T', icon: Type },
+  { id: 'equation', name: 'Equação', key: 'Q', icon: SquareFunction },
   { id: 'note', name: 'Nota adesiva', key: 'N', icon: StickyNote },
   { id: 'shape', name: 'Fluxograma', key: 'F', icon: Network },
   { id: 'mind-map', name: 'Mapa mental', key: 'G', icon: GitFork },
@@ -197,6 +202,7 @@ const hints: Record<Tool, string> = {
   marker: 'Arraste para destacar',
   eraser: 'Passe sobre um objeto para apagá-lo',
   text: 'Clique onde deseja escrever',
+  equation: 'Clique para inserir uma equação editável',
   note: 'Clique para inserir uma nota e escrever',
   shape: 'Clique para posicionar a forma',
   connect: 'Selecione duas formas para conectá-las',
@@ -245,6 +251,8 @@ export function Editor({
     [presetsOpen, setPresetsOpen] = useState(false),
     [lastPresetId, setLastPresetId] = useState<string>();
   const [drawWithFinger, setDrawWithFinger] = useState(readFingerDrawing);
+  const [equationEdit,setEquationEdit] = useState<{ at: Point; equation?: Equation }>();
+
   const [ruler, setRuler] = useState<Ruler | null>(null);
 
   const [eraser, setEraser] = useState<{ mode: 'object' | 'segment'; diameter: number }>({ mode: 'object', diameter: 24 });
@@ -1436,6 +1444,8 @@ export function Editor({
           brush={brush}
           noteStyle={noteStyle}
           drawWithFinger={drawWithFinger}
+          onEquation={(at,equation) => setEquationEdit({at,equation})}
+
           ruler={ruler}
           onRuler={setRuler}
 
@@ -1740,8 +1750,8 @@ export function Editor({
                         disabled={arrangementUnits(board, selection).filter(u => !u.locked).length < (action.startsWith('space') ? 3 : 2)}>{label}</option>)}
                     </select>
                     <span className="arrange-lock-note">Bloqueados não participam</span>
-                    {(editable?.kind === 'text' || editable?.kind === 'shape') && (
-                      <IconButton label="Editar texto" onClick={() => canvas.current?.edit()}>
+                    {(editable?.kind === 'text' || editable?.kind === 'shape' || editable?.kind === 'equation') && (
+                      <IconButton label={editable?.kind === 'equation' ? 'Editar equação' : 'Editar texto'} onClick={() => canvas.current?.edit()}>
                         <PenLine size={16} />
                       </IconButton>
                     )}
@@ -1952,6 +1962,15 @@ export function Editor({
       {annotationExit && <AnnotationExitDialog count={annotations.strokes.length} error={annotationExit.error}
         onReturn={returnToPresentation} onDiscard={finishPresentation} onKeep={keepAnnotations} />}
       {presetsOpen && <PresetManager presets={presets} onChange={updatePresets} onClose={() => setPresetsOpen(false)} brush={brush} tool={tool === 'marker' ? 'marker' : 'pen'} />}
+      {equationEdit && <EquationDialog initial={equationEdit.equation ?? { source:'M = F \\cdot d',size:32,color:brush.color }}
+        onClose={() => {setEquationEdit(undefined);canvas.current?.focus();}}
+        onApply={(value,rendered) => {
+          const old=equationEdit.equation,b=current();
+          if(old && !b.items.some(i=>i.id===old.id && i.kind==='equation' && !i.locked))return;
+          const next:Equation={...(old ?? equationEdit.at),id:old?.id ?? uid(),kind:'equation',...value,w:rendered.width,h:rendered.height};
+          change({...b,items:old ? b.items.map(i=>i.id===old.id?next:i):[...b.items,next]});
+          setEquationEdit(undefined);setTool('select');setSelection([next.id]);canvas.current?.focus();
+        }} />}
       {backgroundOpen && <BackgroundDialog initial={appearance(board)} onClose={() => setBackgroundOpen(false)}
         onApply={background => { change({ ...current(), background, grid: background.style !== 'plain' }); setBackgroundOpen(false); canvas.current?.focus(); }} />}
       {help && (

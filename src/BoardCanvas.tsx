@@ -24,6 +24,7 @@ import { RulerOverlay } from './RulerOverlay';
 
 import { eraseSegments } from './segment-eraser';
 import { penEraser } from './pen-input';
+import type { Equation } from './model';
 import type { PresentationTool } from './presentation-annotations';
 import { boardFontFamily, captionLayout, captionSlant, captionWeight, clampTextBoxWidth, textBoxDefaultWidth, textBoxMaxLength } from './text-box';
 import type { CaptionContent } from './text-box';
@@ -75,6 +76,8 @@ type Props = {
   brush: Brush;
   noteStyle: Pick<Note, 'paper' | 'size'>;
   drawWithFinger: boolean;
+  onEquation(at: Point, equation?: Equation): void;
+
   ruler: Ruler | null;
   onRuler(ruler: Ruler): void;
 
@@ -109,8 +112,8 @@ type Gesture =
       type: 'resize';
       id: number;
       start: Point;
-      original: Caption | Note | Figure | Picture;
-      item: Caption | Note | Figure | Picture;
+      original: Caption | Note | Figure | Picture | Equation;
+      item: Caption | Note | Figure | Picture | Equation;
     }
   | { type: 'branch'; id: number; mapId: string; topicId: string; start: Point }
   | { type: 'scene-frame'; id: number; start: Point; edit?: { grip: SceneFrameGrip; rect: Bounds } }
@@ -373,6 +376,7 @@ export function BoardCanvas(p: Props) {
     if (!item || item.locked) return b;
     if (g.item.kind === 'text') return item.kind === 'text' ? changeItem(b, { ...item, width: g.item.width }) : b;
     if (g.item.kind === 'note') return item.kind === 'note' ? changeItem(b, { ...item, w: g.item.w }) : b;
+    if (item.kind === 'equation' && g.item.kind === 'equation') return changeItem(b,g.item);
     if (item.kind === 'image' || item.kind === 'shape') return changeItem(b, { ...item, w: g.item.w, h: g.item.h });
     return b;
   }
@@ -490,6 +494,7 @@ export function BoardCanvas(p: Props) {
     focusTopic, branchAction,
     edit() {
       const i = p.current().items.find((i) => i.id === primary);
+      if (i?.kind === 'equation' && !i.locked) p.onEquation(i,i);
       if ((i?.kind === 'text' || i?.kind === 'note' || i?.kind === 'shape') && !i.locked) begin(i);
     },
     duplicate: clipboard.duplicate,
@@ -800,7 +805,7 @@ export function BoardCanvas(p: Props) {
     }
     if (node.hasAttribute('data-resize') && primary) {
       const selected = b.items.find((i) => i.id === primary);
-      if ((selected?.kind === 'image' || selected?.kind === 'shape' || selected?.kind === 'text' || selected?.kind === 'note') && !selected.locked) {
+      if ((selected?.kind === 'image' || selected?.kind === 'shape' || selected?.kind === 'equation' || selected?.kind === 'text' || selected?.kind === 'note') && !selected.locked) {
         gesture.current = {
           type: 'resize',
           id: e.pointerId,
@@ -865,6 +870,7 @@ export function BoardCanvas(p: Props) {
       setDraft(withGesture(b, g));
       return;
     }
+    if (p.tool === 'equation') { p.onEquation(w);return; }
     if (p.tool === 'text') {
       begin({ kind: 'text', id: uid(), ...w, color: p.brush.color, size: p.brush.size, width: textBoxDefaultWidth, text: '' }, true);
       return;
@@ -1027,11 +1033,11 @@ export function BoardCanvas(p: Props) {
       g.item = !dx || w === i.w ? i : { ...i, w };
     } else if (dx === 0 && dy === 0) g.item = i;
     else {
-      const width = Math.max(20, i.w + dx);
-      const height = i.kind === 'image'
+      const width = i.kind === 'equation' ? Math.max(i.w * 8 / i.size,Math.min(i.w * Math.min(512/i.size,20000/i.w,20000/i.h),i.w+dx)) : Math.max(20, i.w + dx);
+      const height = i.kind === 'image' || i.kind === 'equation'
         ? (width === i.w ? i.h : (i.h * width) / i.w)
         : Math.max(20, i.h + dy);
-      g.item = width === i.w && height === i.h ? i : { ...i, w: width, h: height };
+      g.item = width === i.w && height === i.h ? i : { ...i, w: width, h: height, ...(i.kind === 'equation' && { size:i.size*width/i.w }) };
     }
     setDraft(g.item === i ? null : changeItem(b, g.item));
   }
@@ -1153,6 +1159,7 @@ export function BoardCanvas(p: Props) {
             p.notice('Objeto bloqueado. Desbloqueie para editar.');
             return;
           }
+          if (i.kind === 'equation') p.onEquation(i,i);
           if (i.kind === 'text' || i.kind === 'shape' || i.kind === 'note') begin(i);
           if (i.kind === 'mind-map') {
             const topicId = hit?.closest('[data-topic]')?.getAttribute('data-topic') ?? i.rootId;
@@ -1240,7 +1247,7 @@ export function BoardCanvas(p: Props) {
                   width={10 / z} height={14 / z} rx={2 / z} fill="white" stroke="#394ad0"
                   strokeWidth={2 / z} style={{ cursor: 'ew-resize' }} />
               )}
-              {p.tool === 'select' && !source && !selected?.locked && (selected?.kind === 'image' || selected?.kind === 'shape') && (
+              {p.tool === 'select' && !source && !selected?.locked && (selected?.kind === 'image' || selected?.kind === 'shape' || selected?.kind === 'equation') && (
                 <rect
                   data-resize="true"
                   aria-label="Redimensionar"

@@ -10,6 +10,22 @@ import type { CaptionContent } from './text-box';
 import { noteLayout, notePapers, noteRadius } from './notes';
 import { appearance, visiblePitch } from './background';
 import type { Background } from './background';
+import { renderEquation } from './equation';
+import type { Equation } from './model';
+
+function EquationGraphic({ equation }: { equation: Equation }) {
+  const [url,setUrl]=useState<string>(),[error,setError]=useState(false);
+  useEffect(()=>{
+    let active=true;setUrl(undefined);setError(false);
+    void renderEquation(equation).then(r=>{if(active)setUrl(r.url);}).catch(()=>{if(active)setError(true);});
+    return()=>{active=false;};
+  },[equation.source,equation.size,equation.color]);
+  return <g role="img" aria-label={`Equação: ${equation.source}`} data-equation-ready={!!url}>
+    <rect width={equation.w} height={equation.h} fill={error?'#fee2e2':'transparent'} />
+    {url?<image href={url} width={equation.w} height={equation.h} preserveAspectRatio="none" />
+      :<text y="14" fontSize="12">{error?'Equação com erro: editar fonte':'Preparando equação…'}</text>}
+  </g>;
+}
 
 export const boardPaper = '#fefefd';
 export const boardGrid = { size: 24, center: 0, radius: 1, color: '#d5d7de' };
@@ -215,6 +231,8 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive, edit
     child = <InkPaths ink={i} />;
   } else if (i.kind === 'image') {
     child = <image href={url} width={i.w} height={i.h} preserveAspectRatio="none" aria-label={i.alt} />;
+  } else if (i.kind === 'equation') {
+    child = <EquationGraphic equation={i} />;
   } else if (i.kind === 'note') {
     child = <NoteGlyph note={i} editing={editingText} />;
   } else if (i.kind === 'text') {
@@ -492,6 +510,9 @@ async function paintScene(ctx: CanvasRenderingContext2D, scene: RasterScene) {
       ctx.textAlign = 'center';
       const lines = shapeText(i);
       lines.forEach((l, n) => ctx.fillText(l, i.w / 2, shapeBaseline(i.h, lines.length, n)));
+    } else if (i.kind === 'equation') {
+      const rendered=await renderEquation(i),image=new Image();image.src=rendered.url;await image.decode();
+      ctx.drawImage(image,0,0,i.w,i.h);
     } else if (i.kind === 'image') {
       let image = images.get(i.asset);
       if (!image) {
