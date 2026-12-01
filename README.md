@@ -413,6 +413,12 @@ Selecione uma forma e use **Retirar etapa e religar** para preservar o percurso 
 
 Em **Exportar → Imagem vetorial SVG**, escolha o quadro, a seleção ou uma cena, com margem e fundo do quadro ou transparência. O arquivo inclui imagens, fontes locais e as equações como caminhos vetoriais; funciona sem a biblioteca original e sem rede. Curvas, rótulos, pontas, recortes e giros usam o mesmo desenho do editor. A saída preserva título e descrição e não inclui alças nem ferramentas. Use `.wbs` para continuar editando a aula no aplicativo. No desktop, Salvar SVG abre a escolha do arquivo; no navegador, faz o download.
 
+## Organizar fluxogramas
+
+**Organizar fluxo** oferece prévia da seleção ou do fluxograma inteiro, de cima para baixo ou da esquerda para direita. Ciclos e componentes separados são tratados sem duplicar etapas. Formas fixadas e conteúdo fora do alcance mantêm a posição; as etapas móveis são distribuídas sem sobreposição entre formas.
+
+Por padrão, estilos, portas e ajustes de dobra existentes são preservados. O diálogo permite converter ligações retas sem dobra para ortogonais, recalcular dobras ou usar ancoragem automática. Os retornos compatíveis são desviados para fora do fluxo. Avisos indicam cruzamentos remanescentes, dobras preservadas e ligações que atravessam a seleção; confira a prévia antes de aplicar. Cancelar mantém o quadro e Desfazer reverte a organização em uma operação. Para diagramas muito extensos, organize seleções de até 1.000 etapas por vez.
+
 ## Verificar
 
 ```sh
