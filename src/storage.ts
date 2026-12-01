@@ -9,7 +9,7 @@ export type Entry = { name: string; modified: number; size: number; revision: st
 export type OpenBoard = BoardDocument & {
   entry?: Entry; imported?: boolean; libraryId?: string; recovery?: DraftMeta; origin?: string;
 };
-export type LibraryEntry = Entry & { card?: Card };
+export type LibraryEntry = Entry & { card?: Card; readError?:string };
 export type Workspace = {
   id: string;
   label: string;
@@ -414,7 +414,7 @@ export async function listCards(space: Workspace): Promise<LibraryEntry[]> {
         try {
           return { ...e, card: cardFromPrefix(await space.read(e.name, true)) };
         } catch {
-          return e;
+          return {...e,readError:'Não foi possível ler este arquivo. Atualize a lista ou tente abri-lo para conferir o motivo.'};
         }
       }),
     );
