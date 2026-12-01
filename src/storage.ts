@@ -104,6 +104,10 @@ async function transaction<T>(
     });
   });
 }
+export const readLocalSetting=(key:string)=>transaction<unknown>('settings','readonly',(s,done)=>{
+  const request=s.get(key);request.onsuccess=()=>done(request.result);
+});
+export const writeLocalSetting=(key:string,value:unknown)=>transaction<void>('settings','readwrite',s=>{s.put(value,key);});
 const recent = () =>
   transaction<Recent | undefined>('settings', 'readonly', (s, done) => {
     const r = s.get('recent');

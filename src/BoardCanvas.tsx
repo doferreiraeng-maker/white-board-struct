@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, Dispatch, Ref, SetStateAction, PointerEvent as ReactPointerEvent } from 'react';
 import { Lock } from 'lucide-react';
-import { minMapFitZoom, bounds, defaultMarkerOpacity, edges, fit, removeItems, selectLasso, selectRectangle, uid, world, zoomAt } from './model';
+import { minMapFitZoom, bounds, contentBounds, defaultMarkerOpacity, edges, fit, removeItems, selectLasso, selectRectangle, uid, world, zoomAt } from './model';
 import { captureView, dragSceneFrame, framePresentationScene, frameScene, sceneRectBetween } from './board-scenes';
 import type { SceneFrameGrip } from './board-scenes';
 import type { Board, Bounds, Camera, Caption, Figure, Ink, InkTip, Item, MindMap, Note, Picture, Point, ShapeKind, Tool } from './model';
@@ -62,6 +62,7 @@ export type CanvasActions = {
   focusTopic(mapId: string, topicId: string, reveal?: boolean): void;
 };
 type Props = {
+  templatePlacement?:{board:Board;at:Point;onPlace(at:Point):void};
   searchHighlight?:SearchTarget;
   board: Board;
   projected?: MindMap;
@@ -198,6 +199,10 @@ export function BoardCanvas(p: Props) {
     pens = useRef(new Set<number>());
   const [selectionPreview, setSelectionPreview] = useState<Gesture | null>(null);
   const [eraserAt, setEraserAt] = useState<Point>();
+  const [templateAt,setTemplateAt]=useState<Point>();
+  useEffect(()=>setTemplateAt(undefined),[p.templatePlacement?.board,p.templatePlacement?.at]);
+  const templateBounds=p.templatePlacement?contentBounds(p.templatePlacement.board.items):undefined;
+  const templatePosition=templateAt??p.templatePlacement?.at;
   const [guides, setGuides] = useState<Guide[]>([]);
   const spaceTap = useRef<{ mapId: string; id: string } | null>(null);
   const space = useRef(false),
@@ -249,7 +254,7 @@ export function BoardCanvas(p: Props) {
     return { x: client.x - r.left, y: client.y - r.top };
   };
   const toWorld = (client: Point) => world(local(client), camera.current, view);
-  const clipboardBlocked = () => p.present || !!p.sceneFrame || !!gesture.current || !!editRef.current || !!document.querySelector('[aria-modal=true]');
+  const clipboardBlocked = () => p.present || !!p.templatePlacement || !!p.sceneFrame || !!gesture.current || !!editRef.current || !!document.querySelector('[aria-modal=true]');
   const clipboard = useSelectionClipboard({
     current: p.current,
     selected: p.selected,
@@ -769,6 +774,7 @@ export function BoardCanvas(p: Props) {
     const w = toWorld(pos),
       b = p.current(),
       node = e.target as Element;
+    if(p.templatePlacement&&e.button===0&&!space.current){p.templatePlacement.onPlace(w);return;}
     const id = node.closest('[data-item]')?.getAttribute('data-item') ??
       node.closest('[data-lock-for]')?.getAttribute('data-lock-for') ?? null,
       item = b.items.find(i => i.id === id);
@@ -922,6 +928,7 @@ export function BoardCanvas(p: Props) {
         (!touches.current.has(e.pointerId) || (!p.drawWithFinger && pens.current.size))) return;
     const pos = { x: e.clientX, y: e.clientY };
     pointer.current = pos;
+    if(p.templatePlacement)setTemplateAt(toWorld(pos));
     if (p.tool === 'connect') setConnectionAt(toWorld(pos));
     if (p.tool === 'eraser' || gesture.current?.type === 'erase-segment') setEraserAt(toWorld(pos));
     if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, pos);
@@ -1176,6 +1183,7 @@ export function BoardCanvas(p: Props) {
       >
         <BoardBackground background={background} pitch={pattern.pitch} x={pattern.x} y={pattern.y} />
         <g transform={`translate(${tx} ${ty}) scale(${z})`}>
+          {templateBounds&&templatePosition&&<rect data-template-preview="" pointerEvents="none" x={templatePosition.x-templateBounds.w/2} y={templatePosition.y-templateBounds.h/2} width={templateBounds.w} height={templateBounds.h} fill="#bd478018" stroke="#bd4780" strokeWidth={2/z} strokeDasharray={`${8/z} ${5/z}`}/>}
           <g data-snap-guides="" pointerEvents="none" aria-hidden="true">
             {guides.map(guide => <line key={guide.axis} data-snap-source={guide.source}
               x1={guide.axis === 'x' ? guide.position : -tx / z}

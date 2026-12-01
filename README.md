@@ -393,6 +393,12 @@ Se mover o AppImage, execute novamente `--integrar` no novo caminho. Ao abrir um
 
 Com o editor aberto, a aula chega à janela usada por último. Se houver edições pendentes, escolha **Salvar e abrir**, **Descartar** ou **Continuar editando**. Um arquivo ausente, danificado ou de uma versão mais recente abre um aviso com o motivo. Feche o aviso para retomar a aula ou a biblioteca. Para trabalhar em duas janelas, abra o aplicativo novamente pelo menu, sem selecionar um arquivo.
 
+## Modelos de aula
+
+Na biblioteca, **Galeria de modelos** reúne o Roteiro de aula, a Resolução de exercício (cenas Enunciado, Desenvolvimento e Síntese) e o Bilhete de saída. Cada uso abre uma aula independente; salve-a normalmente para uma turma. No editor, **Salvar como modelo** cria outra cópia com nome e prévia, sem alterar a aula nem sobrescrever modelos com título igual. **Inserir modelo** permite clicar na posição desejada, informar coordenadas ou inserir à direita do conteúdo. Esc cancela; desfazer remove toda a inserção, inclusive suas cenas.
+
+Os modelos pessoais são arquivos portáteis `.wbs` na pasta escolhida, identificados pelo prefixo reservado `modelo-openstruct-` e separados dos quadros na interface. A galeria mostra a pasta de origem. Copie esses arquivos para outra biblioteca para levá-los junto. O catálogo local lembra nomes de modelos movidos e indica que estão indisponíveis; atualizar a galeria relê a pasta. Abrir um arquivo de modelo cria uma cópia, protegendo o original. IDs de objetos, grupos, tópicos e cenas são remapeados, e as imagens viajam dentro da cópia.
+
 ## Verificar
 
 ```sh

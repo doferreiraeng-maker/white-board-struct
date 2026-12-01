@@ -51,6 +51,8 @@ import { placementNames } from './map-placement';
 import type { PlacementAction } from './map-placement';
 import { MapLayoutDialog } from './MapLayoutDialog';
 import { BoardCanvas } from './BoardCanvas';
+import {TemplateGallery,SaveTemplateDialog} from './TemplateGallery';
+import {insertTemplate,rightOfContent} from './template-model';
 import { BoardMinimap } from './BoardMinimap';
 import type { ViewSize } from './minimap';
 import {BoardSearch} from './BoardSearch';
@@ -243,6 +245,8 @@ export function Editor({
   const [camera, setCameraState] = useState(initial.camera),
     cam = useRef(camera);
   const [viewSize, setViewSize] = useState<ViewSize>({ w: 1000, h: 600 });
+  const [modelSave,setModelSave]=useState<Board>(),[modelGallery,setModelGallery]=useState(false);
+  const [placingModel,setPlacingModel]=useState<{board:Board;title:string;at:Point}>();
   const [minimapOpen, setMinimapOpen] = useState(false);
   const minimapButton = useRef<HTMLButtonElement>(null);
   const [entry, setEntry] = useState(initial.entry),
@@ -510,6 +514,7 @@ export function Editor({
     } else selectItem(restored?.kind === 'text' || restored?.kind === 'note' ? restored.id : null);
   }
   function activate(next: Tool | 'image') {
+    setPlacingModel(undefined);
     canvas.current?.finish();
     if (next !== 'select') setLasso(false);
     if (next === 'image') {
@@ -521,6 +526,12 @@ export function Editor({
       setSelection([]);
       setOutlineId(undefined);
     }
+  }
+  function placeModel(at:Point){
+    if(!placingModel)return;
+    try{const base=current(),next=insertTemplate(base,placingModel.board,at),ids=new Set(base.items.map(i=>i.id));
+      change(next);setSelection(next.items.filter(i=>!ids.has(i.id)).map(i=>i.id));setPlacingModel(undefined);setTool('select');requestAnimationFrame(()=>canvas.current?.focus());
+    }catch(e){notice(errorMessage(e))}
   }
   function applyPreset(preset: Preset) {
     canvas.current?.finish();
@@ -1166,6 +1177,7 @@ export function Editor({
         endView();
         return;
       }
+      if(placingModel&&!editing&&(e.key==='Escape'||e.key==='Enter')){e.preventDefault();if(e.key==='Escape')setPlacingModel(undefined);else placeModel(placingModel.at);return;}
       if(boardSearchOpen&&e.key==='Escape'&&!editing){e.preventDefault();closeBoardSearch();return;}
       const historyKey = cmd && ['z', 'y'].includes(e.key.toLowerCase());
       // The stack menu changes the board, not a field with a separate edit history.
@@ -1399,6 +1411,8 @@ export function Editor({
               </IconButton>
             </div>
             <OpenFileButton compact onFile={openFile} disabled={!!busy} />
+            <IconButton label="Salvar como modelo" disabled={!!busy} onClick={()=>{canvas.current?.finish();setModelSave(current())}}><BookmarkPlus size={18}/></IconButton>
+            <IconButton label="Inserir modelo" disabled={!!busy} onClick={()=>{canvas.current?.finish();setModelGallery(true)}}><CopyPlus size={18}/></IconButton>
             <IconButton label="Localizar no quadro" title="Localizar no quadro (Ctrl+F)" disabled={!!busy||present||!!mode||!!outlineMap||!!sceneFrame} onClick={openBoardSearch}><Search/></IconButton>
             <button
               className="btn quiet export-button"
@@ -1465,6 +1479,7 @@ export function Editor({
           <button onClick={endView}>{mode === 'focus' ? 'Sair do foco' : 'Fechar busca'}</button>
         </section>}
         <BoardCanvas
+          templatePlacement={placingModel?{board:placingModel.board,at:placingModel.at,onPlace:placeModel}:undefined}
           board={board}
           projected={present ? undefined : boardSearchOpen?searchProjection:projected}
           searchHighlight={searchFlash}
@@ -2009,6 +2024,9 @@ export function Editor({
         onClose={()=>{setPictureEdit(undefined);canvas.current?.focus();}}
         onApply={picture=>{const b=current();if(!b.items.some(i=>i.id===picture.id&&i.kind==='image'&&!i.locked))return;
           change({...b,items:b.items.map(i=>i.id===picture.id?picture:i)});setPictureEdit(undefined);canvas.current?.focus();}} />}
+      {modelSave&&<SaveTemplateDialog space={space} board={modelSave} onClose={()=>{setModelSave(undefined);requestAnimationFrame(()=>canvas.current?.focus())}} onSaved={message=>{setModelSave(undefined);notice(message);requestAnimationFrame(()=>canvas.current?.focus())}}/>}
+      {modelGallery&&<TemplateGallery space={space} mode="insert" onClose={()=>{setModelGallery(false);requestAnimationFrame(()=>canvas.current?.focus())}} onChoose={(source,title)=>{setModelGallery(false);if(boardSearchOpen)closeBoardSearch(false);setPlacingModel({board:source,title,at:rightOfContent(current(),source)});setTool('select');requestAnimationFrame(()=>canvas.current?.focus())}}/>}
+      {placingModel&&!present&&<div className="model-placement" role="region" aria-label="Posicionar modelo"><strong>{placingModel.title}</strong><span>Clique no quadro para inserir ou confirme a posição. Esc cancela.</span>{(['x','y'] as const).map(axis=><label key={axis}>{axis.toUpperCase()}<input type="number" value={placingModel.at[axis]} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n))setPlacingModel({...placingModel,at:{...placingModel.at,[axis]:n}})}}/></label>)}<button className="btn primary" onClick={()=>placeModel(placingModel.at)}>Inserir nesta posição</button><button className="btn outline" onClick={()=>placeModel(rightOfContent(current(),placingModel.board))}>Inserir à direita</button><button className="btn outline" onClick={()=>setPlacingModel(undefined)}>Cancelar inserção</button></div>}
       {equationEdit && <EquationDialog initial={equationEdit.equation ?? { source:'M = F \\cdot d',size:32,color:brush.color }}
         onClose={() => {setEquationEdit(undefined);canvas.current?.focus();}}
         onApply={(value,rendered) => {
