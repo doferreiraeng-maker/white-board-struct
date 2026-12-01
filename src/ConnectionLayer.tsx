@@ -12,10 +12,11 @@ type Target = { id: string; port: Port };
 type Drag = { id: number; end: Endpoint; start: Point; at: Point; target?: Target };
 type BendDrag = { id: number; edge: Edge; at: Point };
 const cardinal = ['north', 'east', 'south', 'west'] as const;
-export function ConnectionLayer({ board, current, tool, selected, z, tx, ty, cursor, color, change, select, focus, api }: {
+export function ConnectionLayer({ board, current, tool, selected, z, tx, ty, cursor, color, change, select, focus, api,onInsertStep }: {
   board: Board; current(): Board; tool: string; selected: string[]; z: number; tx: number; ty: number;
   cursor?: Point; color: string; change(board: Board): void; select(id: string): void;
   focus(id?: string): void; api: Ref<ConnectionActions>;
+  onInsertStep(id:string):void;
 }) {
   const [source, setSource] = useState<Target>();
   const [end, setEnd] = useState<Endpoint>();
@@ -173,6 +174,7 @@ export function ConnectionLayer({ board, current, tool, selected, z, tx, ty, cur
           </label>)}
           <EdgePanel edge={edge} locked={locked} current={current} change={change}/>
         </>}
+      {edge&&tool==='select'&&<button type="button" disabled={locked} onClick={()=>onInsertStep(edge.id)}>Inserir etapa aqui</button>}
       {(source || end || drag) && <button type="button" onClick={cancel}>Cancelar conexão</button>}
     </section>}
   </>;

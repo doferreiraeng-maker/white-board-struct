@@ -62,6 +62,7 @@ export type CanvasActions = {
   focusTopic(mapId: string, topicId: string, reveal?: boolean): void;
 };
 type Props = {
+  onInsertStep(id:string):void;
   templatePlacement?:{board:Board;at:Point;onPlace(at:Point):void};
   searchHighlight?:SearchTarget;
   board: Board;
@@ -1357,6 +1358,7 @@ export function BoardCanvas(p: Props) {
         />
       )}
       {!p.present && !p.sceneFrame && <ConnectionLayer board={shown} current={p.current} tool={p.tool}
+        onInsertStep={p.onInsertStep}
         selected={p.selected} z={z} tx={tx} ty={ty} cursor={connectionAt} color={p.brush.color}
         change={p.change} select={id => p.select(id)} api={connections}
         focus={id => {
