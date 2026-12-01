@@ -51,6 +51,7 @@ import { placementNames } from './map-placement';
 import type { PlacementAction } from './map-placement';
 import { MapLayoutDialog } from './MapLayoutDialog';
 import { BoardCanvas } from './BoardCanvas';
+import {FlowLayoutDialog} from './FlowLayoutDialog';
 import {FlowEditDialog} from './FlowEditDialog';
 import type {FlowEdit} from './FlowEditDialog';
 import {TemplateGallery,SaveTemplateDialog} from './TemplateGallery';
@@ -247,6 +248,7 @@ export function Editor({
   const [camera, setCameraState] = useState(initial.camera),
     cam = useRef(camera);
   const [viewSize, setViewSize] = useState<ViewSize>({ w: 1000, h: 600 });
+  const [flowLayout,setFlowLayout]=useState<{board:Board;selected:string[]}>();
   const [flowEdit,setFlowEdit]=useState<FlowEdit>();
   const [modelSave,setModelSave]=useState<Board>(),[modelGallery,setModelGallery]=useState(false);
   const [placingModel,setPlacingModel]=useState<{board:Board;title:string;at:Point}>();
@@ -1352,7 +1354,7 @@ export function Editor({
   }
   return (
     <main className={'editor' + (present ? ' presenting' : '')}>
-      <DesktopOpen space={space} ready={!present && !busy && !exit && !conflict && !help && !scenePrompt && !sceneFrame && !flowEdit} open={requestLeave} notice={notice} />
+      <DesktopOpen space={space} ready={!present && !busy && !exit && !conflict && !help && !scenePrompt && !sceneFrame && !flowEdit && !flowLayout} open={requestLeave} notice={notice} />
       {!present && (
         <header className="editor-header" inert={frameActive}>
           <div className="doc-identity">
@@ -1414,6 +1416,7 @@ export function Editor({
               </IconButton>
             </div>
             <OpenFileButton compact onFile={openFile} disabled={!!busy} />
+            <IconButton label="Organizar fluxo" disabled={!!busy} onClick={()=>{flush();setFlowLayout({board:current(),selected:[...selection]})}}><Network size={18}/></IconButton>
             <IconButton label="Salvar como modelo" disabled={!!busy} onClick={()=>{canvas.current?.finish();setModelSave(current())}}><BookmarkPlus size={18}/></IconButton>
             <IconButton label="Inserir modelo" disabled={!!busy} onClick={()=>{canvas.current?.finish();setModelGallery(true)}}><CopyPlus size={18}/></IconButton>
             <IconButton label="Localizar no quadro" title="Localizar no quadro (Ctrl+F)" disabled={!!busy||present||!!mode||!!outlineMap||!!sceneFrame} onClick={openBoardSearch}><Search/></IconButton>
@@ -2103,6 +2106,7 @@ export function Editor({
         }} />
       )}
       {flowEdit&&<FlowEditDialog edit={flowEdit} onClose={()=>{setFlowEdit(undefined);requestAnimationFrame(()=>canvas.current?.focus())}} onApply={(next,id)=>{if(current()!==flowEdit.board){notice('O quadro mudou. Abra novamente a operação para conferir os percursos.');setFlowEdit(undefined);return;}change(next);setSelection(id?[id]:[]);setFlowEdit(undefined);requestAnimationFrame(()=>{canvas.current?.focus();if(id)canvas.current?.edit()})}}/>}
+      {flowLayout&&<FlowLayoutDialog board={flowLayout.board} selected={flowLayout.selected} onClose={()=>{setFlowLayout(undefined);requestAnimationFrame(()=>canvas.current?.focus())}} onApply={(next,ids,box)=>{if(current()!==flowLayout.board){notice('O quadro mudou. Abra novamente a organização.');setFlowLayout(undefined);return;}change(next);setSelection([...ids]);setFlowLayout(undefined);if(box)onCamera({x:box.x+box.w/2,y:box.y+box.h/2,zoom:Math.max(.08,Math.min(1,(viewSize.w-100)/Math.max(box.w,1),(viewSize.h-180)/Math.max(box.h,1)))});requestAnimationFrame(()=>canvas.current?.focus())}}/>}
       {exportDoc && <ExportDialog board={exportDoc.board} selected={exportDoc.selected}
         onExportBoard={() => persist('export')}
         onClose={() => setExportDoc(undefined)}
