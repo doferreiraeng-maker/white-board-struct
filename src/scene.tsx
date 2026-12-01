@@ -5,7 +5,7 @@ import { imageTypes, MAX_IMAGE, validImage } from './archive';
 import { scenePreviewFrame } from './png-size';
 import type { PngFrame } from './png-size';
 import { paintOrder } from './stacking';
-import { boardFontFamily, captionFont, captionLayout, captionSlant, captionWeight, prepareBoardFonts } from './text-box';
+import { boardFontFamily, captionFont, captionLayout, captionSlant, captionWeight, prepareBoardFonts, textWidth } from './text-box';
 import type { CaptionContent } from './text-box';
 import { noteLayout, notePapers, noteRadius } from './notes';
 import { appearance, visiblePitch } from './background';
@@ -16,6 +16,7 @@ import { PictureGraphic } from './PictureGraphic';
 import { pictureFrame } from './picture';
 import { routeBox } from './edge-path';
 import type { EdgeLine } from './edge-path';
+import { shapeGeometry,shapeLabel } from './shapes';
 
 function EquationGraphic({ equation }: { equation: Equation }) {
   const [url,setUrl]=useState<string>(),[error,setError]=useState(false);
@@ -68,8 +69,15 @@ function figureFill(color: string) {
   const c = [1, 3, 5].map((i) => Math.round(parseInt(color.slice(i, i + 2), 16) * 0.13 + 255 * 0.87));
   return `rgb(${c.join(',')})`;
 }
-export const shapeText = (i: Figure) =>
-  labelLines(i.label, i.w * (i.shape === 'decision' ? 0.65 : 0.85), 18);
+export const shapeText = (i: Figure) => {
+  if(i.shape!=='input-output'&&i.shape!=='document')return labelLines(i.label,i.w*(i.shape==='decision'?.65:.85),18);
+  const width=shapeLabel(i).w;
+  return labelLines(i.label.replace(/\//g,'/ '),width,18,600).flatMap(line=>{
+    const result:string[]=[];let part='';
+    for(const char of line){if(part&&textWidth(part+char,18,600)>width){result.push(part);part='';}part+=char;}
+    return [...result,part];
+  });
+};
 const mapInk = '#394ad0';
 const mapLink = '#6875bc';
 const topicBaseline = (height: number, lines: number, n: number) =>
@@ -275,19 +283,20 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive, edit
   } else {
     const paint = { fill: figureFill(i.color), stroke: i.color, strokeWidth: shapeStroke };
     const lines = shapeText(i);
+    const label=shapeLabel(i);
     child = (
       <>
-        {i.shape === 'process' ? (
+        {i.shape==='input-output'||i.shape==='document'?<path d={shapeGeometry(i.shape,i.w,i.h).d} {...paint}/>:i.shape === 'process' ? (
           <rect width={i.w} height={i.h} rx={7} {...paint} />
         ) : i.shape === 'terminal' ? (
           <ellipse cx={i.w / 2} cy={i.h / 2} rx={i.w / 2} ry={i.h / 2} {...paint} />
         ) : (
           <polygon points={`${i.w / 2},0 ${i.w},${i.h / 2} ${i.w / 2},${i.h} 0,${i.h / 2}`} {...paint} />
         )}
-        <svg width={i.w} height={i.h} overflow="hidden" pointerEvents="none">
+        <svg x={label.x} y={label.y} width={label.w} height={label.h} overflow="hidden" pointerEvents="none">
           <text fill="#26334b" textAnchor="middle" fontSize="18" fontWeight="600">
             {lines.map((l, n) => (
-              <tspan key={n} x={i.w / 2} y={shapeBaseline(i.h, lines.length, n)}>
+              <tspan key={n} x={label.w / 2} y={shapeBaseline(label.h, lines.length, n)}>
                 {l}
               </tspan>
             ))}
@@ -392,6 +401,7 @@ function paintedBounds(item: Item, lines: ReturnType<typeof edges>): Bounds | un
   if (item.kind === 'ink') return paintedInkBounds(item);
   const box = bounds(item)!;
   if (item.kind === 'shape') {
+    if (item.shape==='input-output'||item.shape==='document')return pad(box,shapeStroke*2);
     if (item.shape !== 'decision') return pad(box, shapeStroke / 2);
     // The live SVG uses a miter join, with bevel fallback above the default limit of four.
     const diagonal = Math.hypot(item.w, item.h);
@@ -530,6 +540,7 @@ async function paintScene(ctx: CanvasRenderingContext2D, scene: RasterScene) {
       paintNote(ctx, i);
     } else if (i.kind === 'shape') {
       ctx.beginPath();
+      const outline=i.shape==='input-output'||i.shape==='document'?new Path2D(shapeGeometry(i.shape,i.w,i.h).d):undefined;
       if (i.shape === 'terminal') ctx.ellipse(i.w / 2, i.h / 2, i.w / 2, i.h / 2, 0, 0, Math.PI * 2);
       else if (i.shape === 'process') ctx.roundRect(0, 0, i.w, i.h, { x: Math.min(7, i.w / 2), y: Math.min(7, i.h / 2) });
       else {
@@ -540,20 +551,21 @@ async function paintScene(ctx: CanvasRenderingContext2D, scene: RasterScene) {
         ctx.closePath();
       }
       ctx.fillStyle = figureFill(i.color);
-      ctx.fill();
+      if(outline)ctx.fill(outline);else ctx.fill();
       ctx.lineWidth = shapeStroke;
       ctx.lineJoin = 'miter';
       ctx.miterLimit = 4;
       ctx.strokeStyle = i.color;
-      ctx.stroke();
+      if(outline)ctx.stroke(outline);else ctx.stroke();
       ctx.beginPath();
-      ctx.rect(0, 0, i.w, i.h);
+      const label=shapeLabel(i);
+      ctx.rect(label.x,label.y,label.w,label.h);
       ctx.clip();
       ctx.fillStyle = '#26334b';
       ctx.font = '600 18px Barlow, sans-serif';
       ctx.textAlign = 'center';
       const lines = shapeText(i);
-      lines.forEach((l, n) => ctx.fillText(l, i.w / 2, shapeBaseline(i.h, lines.length, n)));
+      lines.forEach((l, n) => ctx.fillText(l,label.x+label.w/2,label.y+shapeBaseline(label.h,lines.length,n)));
     } else if (i.kind === 'equation') {
       const rendered=await renderEquation(i),image=new Image();image.src=rendered.url;await image.decode();
       ctx.drawImage(image,0,0,i.w,i.h);
