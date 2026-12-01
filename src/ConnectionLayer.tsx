@@ -2,13 +2,15 @@ import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { Ref, PointerEvent as ReactPointerEvent } from 'react';
 import { anchor, edges, uid } from './model';
 import type { Board, Edge, Figure, Point, Port } from './model';
-import { connectable, ports, reconnect } from './connections';
+import { connectable, ports, reconnect, updateEdge } from './connections';
 import type { Endpoint } from './connections';
 import { protectedIds } from './groups';
+import { EdgePanel } from './EdgePanel';
 
-export type ConnectionActions = { choose(id: string, port: Port): void; cancel(): void; pending(): boolean };
+export type ConnectionActions = { choose(id: string, port: Port): void; cancel(): void; pending(): boolean; edit(): void };
 type Target = { id: string; port: Port };
 type Drag = { id: number; end: Endpoint; start: Point; at: Point; target?: Target };
+type BendDrag = { id: number; edge: Edge; at: Point };
 const cardinal = ['north', 'east', 'south', 'west'] as const;
 export function ConnectionLayer({ board, current, tool, selected, z, tx, ty, cursor, color, change, select, focus, api }: {
   board: Board; current(): Board; tool: string; selected: string[]; z: number; tx: number; ty: number;
@@ -19,6 +21,8 @@ export function ConnectionLayer({ board, current, tool, selected, z, tx, ty, cur
   const [end, setEnd] = useState<Endpoint>();
   const [drag, setDrag] = useState<Drag>();
   const dragging = useRef<Drag | undefined>(undefined);
+  const [bendDrag,setBendDrag] = useState<BendDrag>();
+  const bendRef=useRef<BendDrag | undefined>(undefined);
   const root = useRef<SVGSVGElement>(null);
   const shapes = board.items.filter((i): i is Figure => i.kind === 'shape');
   const edge = selected.length === 1 ? board.items.find((i): i is Edge => i.kind === 'edge' && i.id === selected[0]) : undefined;
@@ -26,8 +30,9 @@ export function ConnectionLayer({ board, current, tool, selected, z, tx, ty, cur
   const from = shapes.find(i => i.id === source?.id);
   const cancel = () => {
     const id = source?.id;
-    const active = !!source || !!end || !!drag;
+    const active = !!source || !!end || !!drag || !!bendDrag;
     setSource(undefined); setEnd(undefined); setDrag(undefined); dragging.current = undefined;
+    setBendDrag(undefined);bendRef.current=undefined;
     if (active) focus(id);
   };
   function choose(id: string, port: Port) {
@@ -48,11 +53,12 @@ export function ConnectionLayer({ board, current, tool, selected, z, tx, ty, cur
     if (!old) change({ ...b, items: [...b.items, line] });
     select(old?.id ?? line.id); setSource(undefined); focus();
   }
-  useImperativeHandle(api, () => ({ choose, cancel, pending: () => !!source || !!end || !!drag }));
-  useEffect(() => { setSource(undefined); setEnd(undefined); setDrag(undefined); dragging.current = undefined; }, [tool]);
-  useEffect(() => { setEnd(undefined); setDrag(undefined); dragging.current = undefined; }, [edge?.id]);
+  useImperativeHandle(api, () => ({ choose, cancel, pending: () => !!source || !!end || !!drag || !!bendDrag,
+    edit:()=>{const input=root.current?.parentElement?.querySelector<HTMLInputElement>('[data-edge-label-input]');input?.focus();input?.select();} }));
+  useEffect(() => { setSource(undefined); setEnd(undefined); setDrag(undefined); dragging.current = undefined;setBendDrag(undefined);bendRef.current=undefined; }, [tool]);
+  useEffect(() => { setEnd(undefined); setDrag(undefined); dragging.current = undefined;setBendDrag(undefined);bendRef.current=undefined; }, [edge?.id]);
   useEffect(() => {
-    const reset = () => { setSource(undefined); setEnd(undefined); setDrag(undefined); dragging.current = undefined; };
+    const reset = () => { setSource(undefined); setEnd(undefined); setDrag(undefined); dragging.current = undefined;setBendDrag(undefined);bendRef.current=undefined; };
     const hidden = () => { if (document.hidden) reset(); };
     window.addEventListener('blur', reset); document.addEventListener('visibilitychange', hidden);
     return () => { window.removeEventListener('blur', reset); document.removeEventListener('visibilitychange', hidden); };
@@ -79,6 +85,9 @@ export function ConnectionLayer({ board, current, tool, selected, z, tx, ty, cur
     return shape ? { id: shape.id, port: 'auto' } : undefined;
   }
   const line = edge && edges(board).get(edge.id);
+  const bendAt=(at:Point)=>({x:Math.max(-100000,Math.min(100000,at.x-((line![0].x+line![1].x)/2))),
+    y:Math.max(-100000,Math.min(100000,at.y-((line![0].y+line![1].y)/2)))});
+  const bent=bendDrag && edge && edges({...board,items:board.items.map(i=>i.id===edge.id?{...edge,bend:bendAt(bendDrag.at)}:i)}).get(edge.id)?.route;
   const showPorts = tool === 'connect' || !!end || !!drag;
   const preview = from && cursor ? [anchor(from, cursor, source?.port), cursor] : undefined;
   function key(e: React.KeyboardEvent) {
@@ -105,6 +114,23 @@ export function ConnectionLayer({ board, current, tool, selected, z, tx, ty, cur
         </g>)}
         {drag && line && <path data-reconnection-preview="" d={`M${(drag.end === 'from' ? drag.at : line[0]).x} ${(drag.end === 'from' ? drag.at : line[0]).y}L${(drag.end === 'to' ? drag.at : line[1]).x} ${(drag.end === 'to' ? drag.at : line[1]).y}`}
           fill="none" stroke="#394ad0" strokeDasharray={`${5 / z} ${4 / z}`} strokeWidth={2 / z} />}
+        {bent && <path data-edge-bend-preview="" d={bent.d} fill="none" stroke="#d95647" strokeDasharray={`${5/z} ${4/z}`} strokeWidth={2/z}/>}
+        {tool==='select' && edge && line?.route?.handle && !locked && <circle data-edge-bend="" role="button" tabIndex={0}
+          aria-label="Ajustar percurso da conexão" cx={(bent?.handle??line.route.handle).x} cy={(bent?.handle??line.route.handle).y}
+          r={8/z} fill="#fff1db" stroke="#ad782e" strokeWidth={2/z} style={{pointerEvents:'all',cursor:'move'}}
+          onPointerDown={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.focus();e.currentTarget.setPointerCapture(e.pointerId);
+            const next={id:e.pointerId,edge,at:point(e)};bendRef.current=next;setBendDrag(next);}}
+          onPointerMove={e=>{const d=bendRef.current;if(!d || d.id!==e.pointerId)return;
+            const next={...d,at:point(e)};bendRef.current=next;setBendDrag(next);}}
+          onPointerUp={e=>{const d=bendRef.current;if(!d || d.id!==e.pointerId)return;
+            bendRef.current=undefined;setBendDrag(undefined);const b=current(),next=updateEdge(b,d.edge.id,{bend:bendAt(point(e))});
+            if(next!==b)change(next);focus();}}
+          onPointerCancel={cancel} onLostPointerCapture={()=>{if(bendRef.current)cancel();}}
+          onKeyDown={e=>{
+            const dx=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0,dy=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0;
+            if(!dx&&!dy)return;e.preventDefault();e.stopPropagation();const step=e.shiftKey?25:5;
+            const at=line.route!.handle!,b=current(),next=updateEdge(b,edge.id,{bend:bendAt({x:at.x+dx*step,y:at.y+dy*step})});if(next!==b)change(next);
+          }}/>}
         {tool === 'select' && edge && line && !locked && (['from', 'to'] as const).map((which, index) => <circle key={which}
           data-reconnect={which} role="button" tabIndex={0} aria-label={`Reconectar ${which === 'from' ? 'origem' : 'destino'}`}
           cx={line[index].x} cy={line[index].y} r={8 / z} fill="white" stroke="#394ad0" strokeWidth={2 / z}
@@ -145,6 +171,7 @@ export function ConnectionLayer({ board, current, tool, selected, z, tx, ty, cur
               {Object.entries(ports).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>)}
+          <EdgePanel edge={edge} locked={locked} current={current} change={change}/>
         </>}
       {(source || end || drag) && <button type="button" onClick={cancel}>Cancelar conexão</button>}
     </section>}

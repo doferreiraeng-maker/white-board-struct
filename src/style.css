@@ -1856,3 +1856,6 @@ dialog :is(.conflict-error, .annotation-exit-error) { margin-top: 10px; color: #
   background: #fff; color: #26334b; font-size: 13px; box-shadow: 0 2px 10px #26334b18; }
 .connection-controls label { display: flex; align-items: center; gap: 5px; }
 .connection-controls select { max-width: 135px; min-height: 32px; }
+.edge-style-panel { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; border-top: 1px solid #d5dbea; padding-top: 8px; }
+.edge-style-panel input { width: 105px; min-height: 30px; }
+.edge-style-panel [data-edge-label-input] { width: 190px; }

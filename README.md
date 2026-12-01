@@ -1,5 +1,30 @@
 # WhiteboardStruct
 
+### Caminhos, curvas e rótulos de conexões
+
+Selecione uma seta para abrir o painel **Conexões**. Escolha o caminho Reto,
+Ortogonal ou Curva, o traço Contínuo ou Pontilhado e as pontas inicial/final
+independentes. O rótulo pertence à própria ligação; apagar o campo remove apenas
+o texto. Duplo clique no rótulo ou Enter na seleção leva ao campo de edição.
+Enter aplica, Esc cancela o texto e Ctrl+S também confirma o campo antes de salvar.
+
+Uma alça amarela ajusta a dobra ou o ponto de controle da curva, com prévia e
+uma única edição no histórico ao soltar. Esc cancela. Com a alça focada, use as
+setas (Shift aumenta o passo), ou preencha Ajuste horizontal/vertical no painel.
+Restaurar percurso remove o ajuste manual. A posição do rótulo é editável em
+porcentagem do comprimento do caminho; uma margem de fundo mantém o texto legível.
+
+O caminho ortogonal usa segmentos horizontais/verticais e contorna os dois nós
+extremos, incluindo portas voltadas para lados opostos e nós próximos. O ajuste
+manual é relativo ao meio das pontas e é conservado ao mover/reconectar as formas;
+um ponto sobre um nó é deslocado até uma região externa. Outros objetos do quadro
+não são tratados como obstáculos nesta entrega. Formas sobrepostas devem ser
+separadas para haver espaço de passagem entre elas.
+
+O `.wbs` v12 preserva estilo, curva/dobra, pontas e rótulos; v1–v11 continuam
+aceitos e as setas antigas mantêm seu desenho. Seleção, minimapa, miniaturas e PNG
+usam o mesmo percurso, incluindo rótulos e cabeças nas duas extremidades.
+
 ### Portas e reconexão de setas
 
 Em **Fluxograma → Conectar**, escolha uma porta Norte, Leste, Sul ou Oeste da

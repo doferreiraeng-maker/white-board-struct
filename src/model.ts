@@ -7,6 +7,8 @@ import type { TextBoxStyle } from './text-box.ts';
 import { noteLayout } from './notes.ts';
 import type { NotePaper } from './notes.ts';
 import type { Background } from './background.ts';
+import { routedLine, routeBox, lineHits } from './edge-path.ts';
+import type { EdgeLine } from './edge-path.ts';
 export type Point = { x: number; y: number };
 export type Camera = Point & { zoom: number };
 export type Bounds = Point & { w: number; h: number };
@@ -48,6 +50,8 @@ export type Equation = Protection & Bounds & { id: string; kind: 'equation'; sou
 export type Edge = {
   id: string; kind: 'edge'; from: string; to: string; color: string; group?: undefined; locked?: undefined;
   fromPort?: Port; toPort?: Port;
+  route?: 'straight' | 'orthogonal' | 'curve'; bend?: Point; label?: string;
+  labelPosition?: number; dash?: 'solid' | 'dotted'; startTip?: 'none' | 'arrow'; endTip?: 'none' | 'arrow';
 };
 export type Port = 'auto' | 'north' | 'east' | 'south' | 'west';
 export type BranchLayout = 'org' | 'list';
@@ -446,22 +450,23 @@ export function anchor(figure: Figure, towards: Point, port: Port = 'auto'): Poi
   else t = 1 / Math.max(Math.abs(dx) / rx, Math.abs(dy) / ry);
   return { x: c.x + dx * t, y: c.y + dy * t };
 }
-export function edges(board: Pick<Board, 'items'>): Map<string, [Point, Point]> {
+export function edges(board: Pick<Board, 'items'>): Map<string, EdgeLine> {
   const shapes = new Map(board.items.filter((i) => i.kind === 'shape').map((i) => [i.id, i]));
-  const lines = new Map<string, [Point, Point]>();
+  const lines = new Map<string, EdgeLine>();
   for (const e of board.items)
     if (e.kind === 'edge') {
       const a = shapes.get(e.from),
         b = shapes.get(e.to);
-      if (a && b) lines.set(e.id, [anchor(a, center(b), e.fromPort), anchor(b, center(a), e.toPort)]);
+      if (a && b) lines.set(e.id, routedLine(e, a, b, [anchor(a, center(b), e.fromPort), anchor(b, center(a), e.toPort)]));
     }
   return lines;
 }
 const noteInkBounds = new WeakMap<NoteInk, Bounds>();
-export function bounds(item: Item, lines?: Map<string, [Point, Point]>): Bounds | undefined {
+export function bounds(item: Item, lines?: Map<string, EdgeLine>): Bounds | undefined {
   if (item.kind === 'edge') {
     const pts = lines?.get(item.id);
     if (!pts) return;
+    if (pts.route) return routeBox(pts.route);
     return {
       x: Math.min(pts[0].x, pts[1].x),
       y: Math.min(pts[0].y, pts[1].y),
@@ -539,7 +544,7 @@ function segmentIntersectsPolygon([a, b]: [Point, Point], polygon: Point[]) {
 export function selectRectangle(
   items: Item[],
   rect: Bounds,
-  lines?: Map<string, [Point, Point]>,
+  lines?: Map<string, EdgeLine>,
 ): string[] {
   const corners = [
     { x: rect.x, y: rect.y },
@@ -550,18 +555,18 @@ export function selectRectangle(
   return items.filter((item) => {
     if (item.kind === 'edge') {
       const line = lines?.get(item.id);
-      return !!line && segmentIntersectsPolygon(line, corners);
+      return !!line && lineHits(line, corners, segmentIntersectsPolygon);
     }
     const b = bounds(item);
     return b && b.x <= rect.x + rect.w && b.x + b.w >= rect.x && b.y <= rect.y + rect.h && b.y + b.h >= rect.y;
   }).map((item) => item.id);
 }
-export function selectLasso(items: Item[], polygon: Point[], lines?: Map<string, [Point, Point]>): string[] {
+export function selectLasso(items: Item[], polygon: Point[], lines?: Map<string, EdgeLine>): string[] {
   if (polygon.length < 3) return [];
   return items.filter((item) => {
     if (item.kind === 'edge') {
       const line = lines?.get(item.id);
-      return !!line && segmentIntersectsPolygon(line, polygon);
+      return !!line && lineHits(line, polygon, segmentIntersectsPolygon);
     }
     if (item.kind === 'ink') {
       const at = (p: Point) => ({ x: item.x + p.x, y: item.y + p.y });
@@ -609,8 +614,9 @@ export function contentBounds(items: Item[]): Bounds | undefined {
     top = Infinity,
     right = -Infinity,
     bottom = -Infinity;
+  const lines = edges({ items });
   for (const i of items) {
-    const b = bounds(i);
+    const b = bounds(i, lines);
     if (b) {
       left = Math.min(left, b.x);
       top = Math.min(top, b.y);

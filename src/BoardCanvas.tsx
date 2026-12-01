@@ -498,6 +498,7 @@ export function BoardCanvas(p: Props) {
     focusTopic, branchAction,
     edit() {
       const i = p.current().items.find((i) => i.id === primary);
+      if (i?.kind === 'edge') connections.current?.edit();
       if (i?.kind === 'equation' && !i.locked) p.onEquation(i,i);
       if(i?.kind==='image'&&!i.locked)p.onPicture(i);
       if ((i?.kind === 'text' || i?.kind === 'note' || i?.kind === 'shape') && !i.locked) begin(i);
@@ -1154,6 +1155,7 @@ export function BoardCanvas(p: Props) {
             p.notice('Objeto bloqueado. Desbloqueie para editar.');
             return;
           }
+          if (i.kind === 'edge') connections.current?.edit();
           if (i.kind === 'equation') p.onEquation(i,i);
           if(i.kind==='image')p.onPicture(i);
           if (i.kind === 'text' || i.kind === 'shape' || i.kind === 'note') begin(i);
