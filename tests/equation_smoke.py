@@ -21,6 +21,16 @@ def check_equations(browser,url,output):
         dialog.get_by_role('button',name='Aplicar equação').click()
         equation=page.locator('[data-kind=equation]')
         expect(equation.locator('[data-equation-ready]')).to_have_attribute('data-equation-ready','true')
+        page.get_by_role('button',name='Minimapa',exact=True).click()
+        panel=page.get_by_role('region',name='Minimapa do quadro')
+        expect(panel).to_be_visible()
+        assert panel.locator('canvas').evaluate("""c => {
+            const p=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+            for(let i=0;i<p.length;i+=4)
+                if(Math.abs(p[i]-123)<2 && Math.abs(p[i+1]-74)<2 && Math.abs(p[i+2]-158)<2 && p[i+3]>150) return true;
+            return false;
+        }"""), 'Equação ausente no minimapa'
+        panel.get_by_role('application',name='Navegar pelo minimapa').press('Escape')
         grip=page.get_by_test_id('canvas').locator('[data-resize]').bounding_box()
         start=(grip['x']+grip['width']/2,grip['y']+grip['height']/2)
         before=equation.locator('image').bounding_box()
