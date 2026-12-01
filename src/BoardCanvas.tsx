@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, Ref, PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, Dispatch, Ref, SetStateAction, PointerEvent as ReactPointerEvent } from 'react';
 import { Lock } from 'lucide-react';
 import { minMapFitZoom, bounds, defaultMarkerOpacity, edges, fit, removeItems, selectLasso, selectRectangle, uid, world, zoomAt } from './model';
 import { captureView, dragSceneFrame, framePresentationScene, frameScene, sceneRectBetween } from './board-scenes';
@@ -29,6 +29,7 @@ import type { PresentationTool } from './presentation-annotations';
 import { boardFontFamily, captionLayout, captionSlant, captionWeight, clampTextBoxWidth, textBoxDefaultWidth, textBoxMaxLength } from './text-box';
 import type { CaptionContent } from './text-box';
 import { appendNoteInk, eraseNoteInk, noteDefaultWidth, noteLayout, noteMaxWidth, noteMinWidth, notePapers } from './notes';
+import type { ViewSize } from './minimap';
 
 const branchPrefix = 'WhiteboardStruct/branch-v1:';
 let localBranch = '';
@@ -65,6 +66,8 @@ type Props = {
   change: (b: Board) => void;
   onPendingChange: (pending: boolean) => void;
   onEditActivity: () => void;
+  view: ViewSize;
+  onViewport: Dispatch<SetStateAction<ViewSize>>;
   camera: Camera;
   onCamera: (v: Camera, source?: 'presentation-fit') => void;
   tool: Tool;
@@ -184,7 +187,7 @@ export function BoardCanvas(p: Props) {
   const pasteTarget = useRef<HTMLTextAreaElement>(null);
   const pasteOrigin = useRef<HTMLElement | null>(null);
   const frameEditing = !!p.sceneFrame;
-  const [view, setView] = useState({ w: 1000, h: 600 });
+  const { view, onViewport } = p;
   const gesture = useRef<Gesture | null>(null),
     touches = useRef(new Map<number, Point>()),
     pens = useRef(new Set<number>());
@@ -477,7 +480,7 @@ export function BoardCanvas(p: Props) {
     hasTemporaryLasso: () => gesture.current?.type === 'lasso' && !!gesture.current.temporary,
     hasPending: () => gestureChanged(gesture.current) || textChanged(editRef.current),
     snapshot: () => withText(withGesture(p.current(), gesture.current), editRef.current),
-    fit: (map) => setCamera(map ? fit([map], view, minMapFitZoom) : fit(p.current().items, view)),
+    fit: (map) => setCamera(fit(map ? [map] : p.current().items, view, minMapFitZoom)),
     focus: () => area.current?.focus({ preventScroll: true }),
     captureView: () => captureView(camera.current, view),
     frameScene: (rect, margin) => {
@@ -503,13 +506,13 @@ export function BoardCanvas(p: Props) {
     const el = host.current!;
     const resize = () => {
       const w = el.clientWidth, h = el.clientHeight;
-      setView(previous => previous.w === w && previous.h === h ? previous : { w, h });
+      onViewport(previous => previous.w === w && previous.h === h ? previous : { w, h });
     };
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [frameEditing, p.present]);
+  }, [frameEditing, onViewport, p.present]);
   useLayoutEffect(() => {
     const el = host.current, rect = p.presentationRect;
     if (!el || !rect) return;
@@ -544,7 +547,7 @@ export function BoardCanvas(p: Props) {
   useEffect(() => {
     const editable = (target: EventTarget | null) =>
       target instanceof Element &&
-      !!target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),dialog,[role=dialog],[data-scenes-panel]');
+      !!target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),dialog,[role=dialog],[data-scenes-panel],[data-minimap]');
     const down = (e: KeyboardEvent) => {
       if (e.defaultPrevented || p.present) return;
       if (p.sceneFrame && e.code !== 'Space') return;
