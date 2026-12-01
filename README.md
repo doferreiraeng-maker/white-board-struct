@@ -409,6 +409,9 @@ Os modelos pessoais são arquivos portáteis `.wbs` na pasta escolhida, identifi
 Selecione uma ligação e use **Inserir etapa aqui**. Confira a prévia, escolha o tipo, o rótulo e as coordenadas do centro. A condição fica na ligação da origem; a nova etapa e as duas ligações entram em uma operação, com o texto pronto para editar.
 
 Selecione uma forma e use **Retirar etapa e religar** para preservar o percurso entre os vizinhos. Uma entrada e uma saída lineares são sugeridas automaticamente. Decisões, junções e retornos exigem escolher os percursos; é possível manter mais de um. Ligações não incluídas só são removidas com confirmação explícita. Cancelar preserva o fluxo e Desfazer reverte a operação inteira. Os novos percursos usam o estilo da entrada, a ponta do destino e os rótulos combinados. Etapas bloqueadas e retornos para a mesma forma são diagnosticados antes de alterar o quadro.
+## Exportar SVG
+
+Em **Exportar → Imagem vetorial SVG**, escolha o quadro, a seleção ou uma cena, com margem e fundo do quadro ou transparência. O arquivo inclui imagens, fontes locais e as equações como caminhos vetoriais; funciona sem a biblioteca original e sem rede. Curvas, rótulos, pontas, recortes e giros usam o mesmo desenho do editor. A saída preserva título e descrição e não inclui alças nem ferramentas. Use `.wbs` para continuar editando a aula no aplicativo. No desktop, Salvar SVG abre a escolha do arquivo; no navegador, faz o download.
 
 ## Verificar
 
