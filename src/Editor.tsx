@@ -51,6 +51,7 @@ import { placementNames } from './map-placement';
 import type { PlacementAction } from './map-placement';
 import { MapLayoutDialog } from './MapLayoutDialog';
 import { BoardCanvas } from './BoardCanvas';
+import {FlowReviewPanel} from './FlowReviewPanel';
 import {FlowLayoutDialog} from './FlowLayoutDialog';
 import {FlowEditDialog} from './FlowEditDialog';
 import type {FlowEdit} from './FlowEditDialog';
@@ -248,6 +249,7 @@ export function Editor({
   const [camera, setCameraState] = useState(initial.camera),
     cam = useRef(camera);
   const [viewSize, setViewSize] = useState<ViewSize>({ w: 1000, h: 600 });
+  const [flowReviewOpen,setFlowReviewOpen]=useState(false);
   const [flowLayout,setFlowLayout]=useState<{board:Board;selected:string[]}>();
   const [flowEdit,setFlowEdit]=useState<FlowEdit>();
   const [modelSave,setModelSave]=useState<Board>(),[modelGallery,setModelGallery]=useState(false);
@@ -617,6 +619,7 @@ export function Editor({
     requestedTopicFocus.current = { mapId: map.id, topicId: imported.firstId };
   }
   function startView(next: 'focus' | 'search') {
+    setFlowReviewOpen(false);
     if(boardSearchOpen)closeBoardSearch(false);
     setScenesOpen(false);
     if (!prior.current) prior.current = { camera: cam.current, selected: selection, topic: selectedTopic, tool };
@@ -644,6 +647,7 @@ export function Editor({
     if (map && id && previous.tool === 'select') requestAnimationFrame(() => canvas.current?.focusTopic(map.id, id, false));
   }
   function openBoardSearch(){
+    setFlowReviewOpen(false);
     if(present||mode||outlineMap||sceneFrame)return;
     flush();
     if(!searchPrior.current)searchPrior.current={camera:{...cam.current},selected:[...selection],tool};
@@ -663,6 +667,12 @@ export function Editor({
     setBoardSearchHit(target);selectItem(target.itemId,target.topicId);setSearchFlash(target);
     window.clearTimeout(searchTimer.current);searchTimer.current=window.setTimeout(()=>setSearchFlash(undefined),1800);
   }
+  function navigateFlowReview(id:string){
+    const target={itemId:id},located=locateTarget(current(),target);if(!located){notice('Não foi possível enquadrar este objeto. Confira suas extremidades.');return;}
+    const b=located.box,available=Math.max(160,viewSize.w-Math.min(340,viewSize.w-24)-40),zoom=Math.max(minMapFitZoom,Math.min(1.25,available*.8/Math.max(b.w,80),viewSize.h*.55/Math.max(b.h,80)));
+    onCamera({x:b.x+b.w/2+(viewSize.w-available)/2/zoom,y:b.y+b.h/2,zoom});selectItem(id);setTool('select');setSearchFlash(target);window.clearTimeout(searchTimer.current);searchTimer.current=window.setTimeout(()=>setSearchFlash(undefined),1800);
+  }
+  useEffect(()=>{if(present)setFlowReviewOpen(false)},[present]);
   useEffect(()=>{if(present&&boardSearchOpen)closeBoardSearch(false);},[present,boardSearchOpen]);
   function applyExpansion(map: MindMap, next: MindMap, id: string) {
     if (mode === 'search') setTargetTopic(undefined);
@@ -1183,6 +1193,7 @@ export function Editor({
         return;
       }
       if(placingModel&&!editing&&(e.key==='Escape'||e.key==='Enter')){e.preventDefault();if(e.key==='Escape')setPlacingModel(undefined);else placeModel(placingModel.at);return;}
+      if(flowReviewOpen&&e.key==='Escape'&&!editing){e.preventDefault();setFlowReviewOpen(false);requestAnimationFrame(()=>canvas.current?.focus());return;}
       if(boardSearchOpen&&e.key==='Escape'&&!editing){e.preventDefault();closeBoardSearch();return;}
       const historyKey = cmd && ['z', 'y'].includes(e.key.toLowerCase());
       // The stack menu changes the board, not a field with a separate edit history.
@@ -1416,6 +1427,7 @@ export function Editor({
               </IconButton>
             </div>
             <OpenFileButton compact onFile={openFile} disabled={!!busy} />
+            <IconButton label="Revisar fluxo" disabled={!!busy||!!mode||!!outlineMap||!!sceneFrame} onClick={()=>{flush();if(boardSearchOpen)closeBoardSearch(false);setScenesOpen(false);setMinimapOpen(false);setTool('select');setFlowReviewOpen(true)}}><ListTree size={18}/></IconButton>
             <IconButton label="Organizar fluxo" disabled={!!busy} onClick={()=>{flush();setFlowLayout({board:current(),selected:[...selection]})}}><Network size={18}/></IconButton>
             <IconButton label="Salvar como modelo" disabled={!!busy} onClick={()=>{canvas.current?.finish();setModelSave(current())}}><BookmarkPlus size={18}/></IconButton>
             <IconButton label="Inserir modelo" disabled={!!busy} onClick={()=>{canvas.current?.finish();setModelGallery(true)}}><CopyPlus size={18}/></IconButton>
@@ -1459,6 +1471,7 @@ export function Editor({
       )}
       <div className="editing-area" ref={presentationSurface} data-outline={outlineMap ? true : undefined}
         data-laser-active={present && laser ? true : undefined}>
+        {flowReviewOpen&&!present&&<FlowReviewPanel board={board} selected={selection} onPick={navigateFlowReview} onClose={()=>{setFlowReviewOpen(false);requestAnimationFrame(()=>canvas.current?.focus())}}/>}
         {boardSearchOpen&&!present&&<BoardSearch board={board} focusToken={searchFocusToken} onPick={navigateSearch} onClose={()=>closeBoardSearch()}/>}
         {outlineMap && shownOutline && outlineTopicId && (
           <TopicOutline
