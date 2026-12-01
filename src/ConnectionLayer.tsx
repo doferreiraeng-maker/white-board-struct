@@ -99,6 +99,9 @@ export function ConnectionLayer({ board, current, tool, selected, z, tx, ty, cur
         {preview && <path data-connection-preview="" d={`M${preview[0].x} ${preview[0].y}L${preview[1].x} ${preview[1].y}`}
           fill="none" stroke={color} strokeWidth={2 / z} strokeDasharray={`${5 / z} ${4 / z}`} />}
         {showPorts && shapes.map(s => <g key={s.id}>
+          {(source?.id === s.id || drag?.target?.id === s.id) && <rect
+            data-connection-target={s.id} x={s.x-4/z} y={s.y-4/z} width={s.w+8/z} height={s.h+8/z}
+            fill="none" stroke="#394ad0" strokeWidth={2/z} strokeDasharray={`${4/z} ${3/z}`} />}
           {cardinal.map(port => {
             const at = anchor(s, s, port), active = drag?.target?.id === s.id && drag.target.port === port || source?.id === s.id && source.port === port;
             return <circle key={port} data-connection-port={`${s.id}:${port}`} role="button" tabIndex={0}

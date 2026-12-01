@@ -38,10 +38,18 @@ def check_connections(browser,url,output):
         # Drag endpoint to the top port of another shape, then undo.
         start=center(page.locator('[data-reconnect=to]'))
         page.mouse.move(*start);page.mouse.down();page.mouse.move(start[0]+15,start[1]+10,steps=3)
-        dest=center(port(page,'c','north'));page.mouse.move(*dest,steps=10);page.mouse.up()
+        dest=center(port(page,'c','north'));page.mouse.move(*dest,steps=10)
+        expect(page.locator('[data-connection-target=c]')).to_be_visible();page.mouse.up()
         e=line(page,output,'reconectado.wbs');assert e['to']=='c' and e['toPort']=='north'
         page.get_by_test_id('canvas').press('Control+z')
         assert line(page,output,'desfeito.wbs')['to']=='b'
+        page.mouse.click(*center(page.locator('.drawing [data-kind=edge] path').first))
+        # The automatic target at the centre gets the same valid-target feedback.
+        start=center(page.locator('[data-reconnect=to]'));page.mouse.move(*start);page.mouse.down()
+        page.mouse.move(*center(page.locator('.drawing [data-item=c]')),steps=10)
+        expect(page.locator('[data-connection-target=c]')).to_be_visible();page.mouse.up()
+        automatic=line(page,output,'automatico.wbs');assert automatic['to']=='c' and automatic['toPort']=='auto'
+        page.get_by_test_id('canvas').press('Control+z')
         page.mouse.click(*center(page.locator('.drawing [data-kind=edge] path').first))
         # Dropping in empty space or pressing Escape restores the original edge.
         for escape in [False,True]:
