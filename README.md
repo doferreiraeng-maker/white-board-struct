@@ -1,5 +1,29 @@
 # WhiteboardStruct
 
+### Localizar no quadro
+
+Use a lupa **Localizar no quadro**, ou Ctrl+F com foco no quadro, para buscar
+textos, notas, fontes de equações, nomes de etapas, rótulos de ligações, descrições
+de imagens e tópicos dos mapas. A busca ignora maiúsculas e acentos: `secao`
+encontra `Seção`. Cada resultado mostra seu tipo, contexto e um trecho original.
+Ligações de mesmo rótulo têm numeração e nomes das extremidades para distingui-las.
+
+Clique num resultado para enquadrá-lo com realce temporário. Anterior/Próximo,
+Enter/Shift+Enter, F3/Shift+F3 ou as setas no campo percorrem as ocorrências.
+Editar, excluir ou desfazer atualiza a lista; os destinos permanecem ligados aos
+IDs dos objetos, inclusive após mover ou renomear as formas de uma ligação.
+Listas longas mostram até cem itens por vez, e a navegação alcança todos.
+
+Esc ou Fechar restaura o enquadramento, a ferramenta e a seleção anterior ainda
+existente, sem desfazer edições realizadas durante a busca. Um tópico recolhido
+pode ser revelado temporariamente; seu caminho aparece no resultado e a expansão
+não é gravada no documento. O realce e o painel ficam fora do `.wbs`, PNG e histórico.
+Esta entrega não altera o formato do arquivo.
+
+Ctrl+F dentro de um campo mantém seu comportamento normal. Com foco em um tópico
+do mapa, o atalho conserva a busca específica de tópicos já existente; a lupa
+abre a busca geral do quadro. A apresentação mantém seus controles próprios.
+
 ### Criar etapas de um fluxograma
 
 A paleta **Fluxograma** conserva Processo, Decisão e Início/fim e acrescenta
