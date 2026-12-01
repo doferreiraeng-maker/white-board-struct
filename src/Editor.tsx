@@ -85,6 +85,8 @@ import type { ArrangeAction } from './arrange';
 import { appearance } from './background';
 import { BackgroundDialog } from './BackgroundDialog';
 import { EquationDialog } from './EquationDialog';
+import { PictureDialog } from './PictureDialog';
+import type { Picture } from './model';
 import type { Equation } from './model';
 
 import { rulerAngle } from './ruler';
@@ -252,6 +254,7 @@ export function Editor({
     [lastPresetId, setLastPresetId] = useState<string>();
   const [drawWithFinger, setDrawWithFinger] = useState(readFingerDrawing);
   const [equationEdit,setEquationEdit] = useState<{ at: Point; equation?: Equation }>();
+  const [pictureEdit,setPictureEdit]=useState<Picture>();
 
   const [ruler, setRuler] = useState<Ruler | null>(null);
 
@@ -1445,6 +1448,7 @@ export function Editor({
           noteStyle={noteStyle}
           drawWithFinger={drawWithFinger}
           onEquation={(at,equation) => setEquationEdit({at,equation})}
+          onPicture={setPictureEdit}
 
           ruler={ruler}
           onRuler={setRuler}
@@ -1737,6 +1741,7 @@ export function Editor({
                 )}
                 {tool === 'select' && chosen.length > 0 && (
                   <div className="selection-actions" role="group" aria-label="Ações da seleção">
+                    {editable?.kind==='image'&&<IconButton label="Editar imagem" onClick={()=>setPictureEdit(editable)}><PenLine size={16}/></IconButton>}
                     <select className="stack-select" aria-label="Alinhar e distribuir" value=""
                       title="Grupos são uma unidade. Bloqueados ficam fora dos alvos e do movimento."
                       onChange={event => {
@@ -1962,6 +1967,10 @@ export function Editor({
       {annotationExit && <AnnotationExitDialog count={annotations.strokes.length} error={annotationExit.error}
         onReturn={returnToPresentation} onDiscard={finishPresentation} onKeep={keepAnnotations} />}
       {presetsOpen && <PresetManager presets={presets} onChange={updatePresets} onClose={() => setPresetsOpen(false)} brush={brush} tool={tool === 'marker' ? 'marker' : 'pen'} />}
+      {pictureEdit&&board.assets[pictureEdit.asset]&&<PictureDialog picture={pictureEdit} asset={board.assets[pictureEdit.asset]}
+        onClose={()=>{setPictureEdit(undefined);canvas.current?.focus();}}
+        onApply={picture=>{const b=current();if(!b.items.some(i=>i.id===picture.id&&i.kind==='image'&&!i.locked))return;
+          change({...b,items:b.items.map(i=>i.id===picture.id?picture:i)});setPictureEdit(undefined);canvas.current?.focus();}} />}
       {equationEdit && <EquationDialog initial={equationEdit.equation ?? { source:'M = F \\cdot d',size:32,color:brush.color }}
         onClose={() => {setEquationEdit(undefined);canvas.current?.focus();}}
         onApply={(value,rendered) => {
