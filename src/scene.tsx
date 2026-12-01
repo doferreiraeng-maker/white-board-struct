@@ -72,7 +72,7 @@ function figureFill(color: string) {
 export const shapeText = (i: Figure) => {
   if(i.shape!=='input-output'&&i.shape!=='document')return labelLines(i.label,i.w*(i.shape==='decision'?.65:.85),18);
   const width=shapeLabel(i).w;
-  return labelLines(i.label,width,18,600).flatMap(line=>{
+  return labelLines(i.label.replace(/\//g,'/ '),width,18,600).flatMap(line=>{
     const result:string[]=[];let part='';
     for(const char of line){if(part&&textWidth(part+char,18,600)>width){result.push(part);part='';}part+=char;}
     return [...result,part];
