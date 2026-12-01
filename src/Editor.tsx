@@ -38,6 +38,7 @@ import {
   StickyNote,
   SquareFunction,
   Map as MapIcon,
+  Search,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { DesktopOpen } from './DesktopOpen';
@@ -52,6 +53,9 @@ import { MapLayoutDialog } from './MapLayoutDialog';
 import { BoardCanvas } from './BoardCanvas';
 import { BoardMinimap } from './BoardMinimap';
 import type { ViewSize } from './minimap';
+import {BoardSearch} from './BoardSearch';
+import {locateTarget} from './board-search';
+import type {SearchTarget} from './board-search';
 import { BoardScenesPanel, SceneTitleDialog } from './BoardScenes';
 import type { ScenePrompt } from './BoardScenes';
 import { SceneFrameCoordinates, SceneFrameToolbar } from './SceneFrameControls';
@@ -74,7 +78,7 @@ import { NotePapers } from './NotePapers';
 import { noteDefaultSize } from './notes';
 import {
   appendMindMapTopic, colors, createMindMap, defaultMarkerOpacity, findDirectionalMindMapTopic, insertMindMapSibling,
-  isMindMapDirection, MAX_MIND_MAP_LABEL, MAX_MIND_MAP_TOPICS, removeItems, renameMindMapTopic, uid,
+  isMindMapDirection, MAX_MIND_MAP_LABEL, MAX_MIND_MAP_TOPICS, removeItems, renameMindMapTopic, uid, minMapFitZoom,
 } from './model';
 import type { Board, BoardScene, Bounds, Camera, Ink, MindMap, Note, Point, ShapeKind, Tool } from './model';
 import { groupItems, groupOf, moveItems, setLocked, ungroupItems, unlockedIds, withGroups } from './groups';
@@ -294,6 +298,12 @@ export function Editor({
   const [targetTopic, setTargetTopic] = useState<{ mapId: string; topicId: string }>();
   const [query, setQuery] = useState('');
   const prior = useRef<{ camera: Camera; selected: string[]; topic?: string; tool: Tool } | null>(null);
+  const [boardSearchOpen,setBoardSearchOpen]=useState(false),[searchFocusToken,setSearchFocusToken]=useState(0);
+  const [boardSearchHit,setBoardSearchHit]=useState<SearchTarget>(),[searchFlash,setSearchFlash]=useState<SearchTarget>();
+  const searchPrior=useRef<{camera:Camera;selected:string[];tool:Tool}|undefined>(undefined);
+  const searchTimer=useRef<number|undefined>(undefined);
+  const searchProjection=useMemo(()=>boardSearchHit?locateTarget(board,boardSearchHit)?.projected:undefined,[board,boardSearchHit]);
+  useEffect(()=>()=>{window.clearTimeout(searchTimer.current);},[]);
   const maps = useMemo(() => board.items.filter(i => i.kind === 'mind-map'), [board.items]);
   const targetMap = maps.find(m => m.id === targetTopic?.mapId);
   const projected = useMemo(() => targetMap && targetTopic && projectMap(targetMap,
@@ -591,6 +601,7 @@ export function Editor({
     requestedTopicFocus.current = { mapId: map.id, topicId: imported.firstId };
   }
   function startView(next: 'focus' | 'search') {
+    if(boardSearchOpen)closeBoardSearch(false);
     setScenesOpen(false);
     if (!prior.current) prior.current = { camera: cam.current, selected: selection, topic: selectedTopic, tool };
     setMode(next);
@@ -616,6 +627,27 @@ export function Editor({
     else selectMany(previous.selected.filter(n => current().items.some(i => i.id === n)));
     if (map && id && previous.tool === 'select') requestAnimationFrame(() => canvas.current?.focusTopic(map.id, id, false));
   }
+  function openBoardSearch(){
+    if(present||mode||outlineMap||sceneFrame)return;
+    flush();
+    if(!searchPrior.current)searchPrior.current={camera:{...cam.current},selected:[...selection],tool};
+    setScenesOpen(false);setMinimapOpen(false);setTool('select');setBoardSearchOpen(true);setSearchFocusToken(n=>n+1);
+  }
+  function closeBoardSearch(restore=true){
+    const previous=searchPrior.current;searchPrior.current=undefined;
+    setBoardSearchOpen(false);setBoardSearchHit(undefined);setSearchFlash(undefined);window.clearTimeout(searchTimer.current);
+    if(restore&&previous){onCamera(previous.camera);selectMany(previous.selected.filter(id=>current().items.some(i=>i.id===id)));setTool(previous.tool);
+      requestAnimationFrame(()=>canvas.current?.focus());}
+  }
+  function navigateSearch(target:SearchTarget){
+    const located=locateTarget(current(),target);if(!located)return;
+    const b=located.box,available=Math.max(160,viewSize.w-Math.min(340,viewSize.w-24)-40);
+    const zoom=Math.max(minMapFitZoom,Math.min(1.25,available*.8/Math.max(b.w,80),viewSize.h*.55/Math.max(b.h,80)));
+    onCamera({x:b.x+b.w/2+(viewSize.w-available)/2/zoom,y:b.y+b.h/2,zoom});
+    setBoardSearchHit(target);selectItem(target.itemId,target.topicId);setSearchFlash(target);
+    window.clearTimeout(searchTimer.current);searchTimer.current=window.setTimeout(()=>setSearchFlash(undefined),1800);
+  }
+  useEffect(()=>{if(present&&boardSearchOpen)closeBoardSearch(false);},[present,boardSearchOpen]);
   function applyExpansion(map: MindMap, next: MindMap, id: string) {
     if (mode === 'search') setTargetTopic(undefined);
     const b = current();
@@ -883,6 +915,7 @@ export function Editor({
     else void leave(where);
   }
   async function openFile(source: File) {
+    if(boardSearchOpen)closeBoardSearch(false);
     if (lock.current) return;
     lock.current = 'read';
     setBusy('read');
@@ -1133,6 +1166,7 @@ export function Editor({
         endView();
         return;
       }
+      if(boardSearchOpen&&e.key==='Escape'&&!editing){e.preventDefault();closeBoardSearch();return;}
       const historyKey = cmd && ['z', 'y'].includes(e.key.toLowerCase());
       // The stack menu changes the board, not a field with a separate edit history.
       if (editing && !(historyKey && target?.classList.contains('stack-select'))) return;
@@ -1143,7 +1177,7 @@ export function Editor({
       }
       if (cmd && e.key.toLowerCase() === 'f' && !outlineMap) {
         e.preventDefault();
-        startView('search');
+        if(!boardSearchOpen&&(target?.closest('[data-topic]')||mode))startView('search');else openBoardSearch();
         return;
       }
       if (e.key === 'Escape') {
@@ -1365,6 +1399,7 @@ export function Editor({
               </IconButton>
             </div>
             <OpenFileButton compact onFile={openFile} disabled={!!busy} />
+            <IconButton label="Localizar no quadro" title="Localizar no quadro (Ctrl+F)" disabled={!!busy||present||!!mode||!!outlineMap||!!sceneFrame} onClick={openBoardSearch}><Search/></IconButton>
             <button
               className="btn quiet export-button"
               aria-label="Exportar"
@@ -1404,6 +1439,7 @@ export function Editor({
       )}
       <div className="editing-area" ref={presentationSurface} data-outline={outlineMap ? true : undefined}
         data-laser-active={present && laser ? true : undefined}>
+        {boardSearchOpen&&!present&&<BoardSearch board={board} focusToken={searchFocusToken} onPick={navigateSearch} onClose={()=>closeBoardSearch()}/>}
         {outlineMap && shownOutline && outlineTopicId && (
           <TopicOutline
             map={outlineMap} shown={shownOutline} topicId={outlineTopicId} tree={outlineTree}
@@ -1430,7 +1466,8 @@ export function Editor({
         </section>}
         <BoardCanvas
           board={board}
-          projected={present ? undefined : projected}
+          projected={present ? undefined : boardSearchOpen?searchProjection:projected}
+          searchHighlight={searchFlash}
           focusMode={!present && mode === 'focus'}
           onToggle={toggleTopic}
           current={current}

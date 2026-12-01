@@ -1863,3 +1863,15 @@ dialog :is(.conflict-error, .annotation-exit-error) { margin-top: 10px; color: #
 .step-shapes button { display:flex; flex-direction:column; gap:6px; align-items:center; justify-content:center; padding:12px; min-width:110px; }
 .quick-step-layer [role="button"]:focus { outline:none; }
 .quick-step-layer [role="button"]:focus circle { stroke:#d95647; stroke-width:3px; }
+.board-search-panel { position:absolute;right:12px;top:120px;z-index:9;width:min(340px,calc(100% - 24px));
+  max-height:calc(100% - 150px);overflow:auto;padding:12px;border:1px solid var(--border);border-radius:9px;
+  background:#fff;color:#26334b;box-shadow:0 3px 14px #26334b20;display:grid;gap:9px; }
+.board-search-panel header,.search-navigation { display:flex;align-items:center;justify-content:space-between;gap:7px; }
+.board-search-panel input { width:100%;min-height:36px;padding:7px; }
+.search-navigation { font-size:12px; }
+.board-search-panel ol { list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:min(45vh,420px);overflow:auto; }
+.board-search-panel li button { display:grid;gap:5px;width:100%;padding:9px;text-align:left;overflow-wrap:anywhere; }
+.board-search-panel li button { border:1px solid var(--border);border-radius:6px;background:white;color:inherit; }
+.board-search-panel li button:hover { border-color:#394ad0;background:#f8f9ff; }
+.board-search-panel li button strong { font-size:12px; }
+.board-search-panel [aria-current="true"] { border-color:#394ad0;background:#eef0ff; }

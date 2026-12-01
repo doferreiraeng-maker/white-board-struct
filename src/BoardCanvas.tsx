@@ -36,6 +36,8 @@ import {shapeNames} from './shapes';
 import {QuickStepLayer} from './QuickStepLayer';
 import {stepStyle} from './quick-step';
 import type {StepStyle} from './quick-step';
+import {locateTarget} from './board-search';
+import type {SearchTarget} from './board-search';
 
 const branchPrefix = 'WhiteboardStruct/branch-v1:';
 let localBranch = '';
@@ -60,6 +62,7 @@ export type CanvasActions = {
   focusTopic(mapId: string, topicId: string, reveal?: boolean): void;
 };
 type Props = {
+  searchHighlight?:SearchTarget;
   board: Board;
   projected?: MindMap;
   focusMode: boolean;
@@ -1070,6 +1073,7 @@ export function BoardCanvas(p: Props) {
     chosenIds = new Set(p.selected),
     chosen = shown.items.filter((i) => chosenIds.has(i.id)),
     selected = chosen.length === 1 ? chosen[0] : undefined;
+  const searchBox=p.searchHighlight?locateTarget(shown,p.searchHighlight)?.box:undefined;
   const box =
     !p.present && !p.sceneFrame && !edit && chosen.length
       ? union(chosen.map((i) => bounds(i, lines)))
@@ -1191,6 +1195,8 @@ export function BoardCanvas(p: Props) {
             }
           />
           {p.ruler && !p.present && !p.sceneFrame && <RulerOverlay ruler={p.ruler} zoom={z} toWorld={toWorld} onChange={p.onRuler} />}
+          {searchBox&&!p.present&&<rect data-search-highlight="" x={searchBox.x-7/z} y={searchBox.y-7/z}
+            width={searchBox.w+14/z} height={searchBox.h+14/z} fill="#efb74322" stroke="#bd721f" strokeWidth={3/z} pointerEvents="none"/>}
 
           {eraserAt && !p.present && (p.tool === 'eraser' || gesture.current?.type === 'erase-segment') &&
             <circle data-eraser-cursor="" cx={eraserAt.x} cy={eraserAt.y} r={p.eraser.diameter / 2}
