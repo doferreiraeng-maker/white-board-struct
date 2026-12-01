@@ -6,7 +6,7 @@ import {Scene,rasterScene} from './scene';
 import {Modal,errorMessage} from './ui';
 export function FlowLayoutDialog({board,selected,onApply,onClose}:{board:Board;selected:string[];onApply:(next:Board,ids:Set<string>,box?:Bounds)=>void;onClose:()=>void}){
   const hasSelection=flowGraph(board,new Set(selected)).nodes.length>0;
-  const [scope,setScope]=useState(hasSelection?'selection':'all'),[options,setOptions]=useState(defaultFlowLayout),pending=useRef(false);
+  const [scope,setScope]=useState(hasSelection?'selection':'all'),[options,setOptions]=useState(defaultFlowLayout),[previewZoom,setPreviewZoom]=useState(1),pending=useRef(false);
   const prepared=useMemo<{board?:Board;ids?:Set<string>;returns?:Set<string>;components?:number;warnings?:string[];preview?:Board;box?:Bounds;error?:string}>(()=>{try{const result=organizeFlow(board,options,scope==='selection'?new Set(selected):undefined),graph=flowGraph(result.board,scope==='selection'?new Set(selected):undefined),preview={...result.board,items:[...graph.nodes,...graph.edges],assets:{}};return{...result,preview,box:rasterScene(preview).box};}catch(e){return{error:errorMessage(e)}}},[board,selected,options,scope]);
   const box=prepared.box;
   return <Modal title="Organizar fluxo" onClose={onClose}><form className="flow-layout-dialog" onSubmit={e=>{e.preventDefault();if(prepared.board&&prepared.ids&&!pending.current){pending.current=true;onApply(prepared.board,prepared.ids,box)}}}>
@@ -16,7 +16,7 @@ export function FlowLayoutDialog({board,selected,onApply,onClose}:{board:Board;s
     <label><input type="checkbox" checked={options.orthogonal} onChange={e=>setOptions({...options,orthogonal:e.target.checked})}/>Converter ligações retas sem dobra para ortogonais</label>
     <label><input type="checkbox" checked={options.preserveBends} onChange={e=>setOptions({...options,preserveBends:e.target.checked})}/>Preservar ajustes de dobra existentes</label>
     <label><input type="checkbox" checked={options.resetPorts} onChange={e=>setOptions({...options,resetPorts:e.target.checked})}/>Usar ancoragem automática em todas as ligações do alcance</label>
-    {prepared.preview&&box&&<svg className="flow-layout-preview" role="img" aria-label="Prévia da organização" viewBox={`${box.x-30} ${box.y-30} ${box.w+60} ${box.h+60}`}><Scene board={prepared.preview} interactive={false}/></svg>}
+    {prepared.preview&&box&&<><label>Ampliação da prévia<select value={previewZoom} onChange={e=>setPreviewZoom(Number(e.target.value))}><option value="1">Visão geral</option><option value="2">2×</option><option value="4">4×</option></select></label><div className="flow-preview-scroll"><svg className="flow-layout-preview" style={{width:`${previewZoom*100}%`,height:260*previewZoom}} role="img" aria-label="Prévia da organização" preserveAspectRatio="xMinYMin meet" viewBox={`${box.x-30} ${box.y-30} ${box.w+60} ${box.h+60}`}><Scene board={prepared.preview} interactive={false}/></svg></div></>}
     {prepared.ids&&<p role="status">{prepared.ids.size} etapas · {prepared.components} componente(s) · {prepared.returns?.size} retorno(s)</p>}
     {!!prepared.warnings?.length&&<ul aria-label="Avisos da organização">{prepared.warnings.map(w=><li key={w}>{w}</li>)}</ul>}
     {prepared.error&&<p role="alert">{prepared.error}</p>}

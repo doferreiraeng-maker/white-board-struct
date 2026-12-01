@@ -17,6 +17,8 @@ def check_flow_layout(browser,url,output):
         open_file(page,url,fixture());before=export_board(page,output/'layout-original.wbs')['board']
         button(page,'Organizar fluxo').focus();page.keyboard.press('Enter');dialog=page.get_by_role('dialog',name='Organizar fluxo',exact=True)
         expect(dialog.get_by_role('img',name='Prévia da organização')).to_be_visible();expect(dialog.get_by_text('11 etapas',exact=False)).to_be_visible()
+        dialog.get_by_label('Ampliação da prévia').select_option('4');assert dialog.get_by_role('img',name='Prévia da organização').locator('text').first.bounding_box()['height']>7
+        page.screenshot(path=output/'organizar-fluxo-detalhe.png',full_page=True)
         button(dialog,'Cancelar').click();assert export_board(page,output/'layout-cancelado.wbs')['board']==before
         button(page,'Organizar fluxo').click();page.screenshot(path=output/'organizar-fluxo.png',full_page=True);button(dialog,'Aplicar organização').click()
         down=export_board(page,output/'fluxo-vertical.wbs')['board'];assert down!=before

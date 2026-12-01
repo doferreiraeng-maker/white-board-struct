@@ -1924,6 +1924,10 @@ dialog:has(.flow-layout-dialog) {width:min(780px,calc(100vw - 28px))}
 .flow-layout-dialog select {min-height:36px;border:1px solid var(--line);border-radius:6px;background:white;color:inherit}
 .flow-layout-preview {width:100%;height:260px;border:1px solid var(--line);border-radius:8px;background:#fafafa}
 .flow-layout-dialog li {margin:5px 0}
+.flow-preview-scroll {max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.flow-preview-scroll .flow-layout-preview {display:block;max-width:none;border:0}
+.toast {pointer-events:none}
+.toast button {pointer-events:auto}
 @media (max-width:1020px) {
   .editor-header {height:auto;min-height:57px;padding:8px;flex-wrap:wrap}
   .editor-header .doc-identity {width:100%}
