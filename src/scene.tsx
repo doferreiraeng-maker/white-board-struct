@@ -216,8 +216,8 @@ function NoteGlyph({ note, editing }: { note: Note; editing?: boolean }) {
   );
 }
 
-const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive, editingText }: {
-  i: Item; line?: EdgeLine; url?: string; activeTopic?: string; interactive?: boolean; editingText?: boolean;
+const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive, editingText, equationSvg }: {
+  i: Item; line?: EdgeLine; url?: string; activeTopic?: string; interactive?: boolean; editingText?: boolean; equationSvg?:string;
 }) {
   if (i.kind === 'mind-map') return <MindMapGlyph map={i} activeTopic={activeTopic} interactive={interactive} />;
   if (i.kind === 'edge') {
@@ -269,7 +269,7 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive, edit
       <rect width={i.w} height={i.h} fill={`url(#${pattern})`} role="img" aria-label={i.alt}/>
     </>;
   } else if (i.kind === 'equation') {
-    child = <EquationGraphic equation={i} />;
+    child = equationSvg?<g role="img" aria-label={`Equação: ${i.source}`} dangerouslySetInnerHTML={{__html:equationSvg}}/>:<EquationGraphic equation={i} />;
   } else if (i.kind === 'note') {
     child = <NoteGlyph note={i} editing={editingText} />;
   } else if (i.kind === 'text') {
@@ -453,6 +453,10 @@ export function rasterScene(board: RasterBoard, scope?: RasterScope) {
 }
 
 type RasterScene = ReturnType<typeof rasterScene>;
+// Static exports share the editor's actual glyphs, with all resources supplied locally.
+export function StaticScene({scene,urls,equations}:{scene:RasterScene;urls:Record<string,string>;equations:Record<string,string>}){
+  return <>{paintOrder(scene.items).map(i=><Glyph key={i.id} i={i} line={i.kind==='edge'?scene.lines.get(i.id):undefined} url={i.kind==='image'?urls[i.asset]:undefined} equationSvg={equations[i.id]}/>)}</>;
+}
 
 function paintInk(ctx: CanvasRenderingContext2D, ink: Ink) {
   const outline = pressureInkPath(ink);

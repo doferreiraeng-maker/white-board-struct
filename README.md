@@ -404,6 +404,10 @@ Na biblioteca, **Galeria de modelos** reúne o Roteiro de aula, a Resolução de
 
 Os modelos pessoais são arquivos portáteis `.wbs` na pasta escolhida, identificados pelo prefixo reservado `modelo-openstruct-` e separados dos quadros na interface. A galeria mostra a pasta de origem. Copie esses arquivos para outra biblioteca para levá-los junto. O catálogo local lembra nomes de modelos movidos e indica que estão indisponíveis; atualizar a galeria relê a pasta. Abrir um arquivo de modelo cria uma cópia, protegendo o original. IDs de objetos, grupos, tópicos e cenas são remapeados, e as imagens viajam dentro da cópia.
 
+## Exportar SVG
+
+Em **Exportar → Imagem vetorial SVG**, escolha o quadro, a seleção ou uma cena, com margem e fundo do quadro ou transparência. O arquivo inclui imagens, fontes locais e as equações como caminhos vetoriais; funciona sem a biblioteca original e sem rede. Curvas, rótulos, pontas, recortes e giros usam o mesmo desenho do editor. A saída preserva título e descrição e não inclui alças nem ferramentas. Use `.wbs` para continuar editando a aula no aplicativo. No desktop, Salvar SVG abre a escolha do arquivo; no navegador, faz o download.
+
 ## Verificar
 
 ```sh
