@@ -9,10 +9,11 @@ import type { NotePaper } from './notes.ts';
 import type { Background } from './background.ts';
 import { routedLine, routeBox, lineHits } from './edge-path.ts';
 import type { EdgeLine } from './edge-path.ts';
+import { newShapeAnchor } from './shapes.ts';
 export type Point = { x: number; y: number };
 export type Camera = Point & { zoom: number };
 export type Bounds = Point & { w: number; h: number };
-export type ShapeKind = 'process' | 'decision' | 'terminal';
+export type ShapeKind = 'process' | 'decision' | 'terminal' | 'input-output' | 'document';
 export type InkTip = 'none' | 'arrow' | 'both';
 export type Tool = 'select' | 'hand' | 'pen' | 'marker' | 'eraser' | 'text' | 'equation' | 'note' | 'shape' | 'connect' | 'mind-map';
 // Optional in v1 and v2: a reader that ignores them still keeps the whole lesson content.
@@ -433,6 +434,7 @@ export function paintedInkBounds(ink: Ink): Bounds {
 }
 const center = (b: Bounds) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 export function anchor(figure: Figure, towards: Point, port: Port = 'auto'): Point {
+  if (figure.shape === 'input-output' || figure.shape === 'document') return newShapeAnchor(figure,towards,port);
   if (port !== 'auto') {
     const c = center(figure);
     return { x: c.x + (port === 'east' ? figure.w / 2 : port === 'west' ? -figure.w / 2 : 0),

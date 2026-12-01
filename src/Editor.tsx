@@ -3,8 +3,6 @@ import {
   ArrowDownToLine,
   ArrowLeft,
   CircleHelp,
-  Diamond,
-  Ellipsis,
   Eraser,
   Expand,
   GitFork,
@@ -19,7 +17,6 @@ import {
   Play,
   Plus,
   Redo2,
-  RectangleHorizontal,
   Save,
   Trash2,
   Type,
@@ -44,6 +41,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { DesktopOpen } from './DesktopOpen';
+import {shapeGeometry} from './shapes';
 import { branchCommandKeys, commandTarget, descendants, moveBranch } from './map-branches';
 import type { BranchCommand, Placement, TopicCommand } from './map-branches';
 import { findMapTopics, mapLevels, projectMap, setMapDepth, visibleAncestor } from './map-visibility';
@@ -210,11 +208,13 @@ const hints: Record<Tool, string> = {
   connect: 'Selecione duas formas para conectá-las',
   'mind-map': 'Clique para posicionar o tema central',
 };
-const figureTools: { id: ShapeKind | 'connect'; name: string; icon: LucideIcon }[] = [
-  { id: 'process', name: 'Processo', icon: RectangleHorizontal },
-  { id: 'decision', name: 'Decisão', icon: Diamond },
-  { id: 'terminal', name: 'Início / fim', icon: Ellipsis },
-  { id: 'connect', name: 'Conectar', icon: ArrowUpRight },
+const figureTools: { id: ShapeKind | 'connect'; name: string }[] = [
+  { id: 'process', name: 'Processo' },
+  { id: 'decision', name: 'Decisão' },
+  { id: 'terminal', name: 'Início / fim' },
+  { id: 'input-output', name: 'Entrada/Saída' },
+  { id: 'document', name: 'Documento' },
+  { id: 'connect', name: 'Conectar' },
 ];
 export function Editor({
   initial,
@@ -1556,7 +1556,8 @@ export function Editor({
                           }
                         }}
                       >
-                        <s.icon size={16} />
+                        {s.id==='connect'?<ArrowUpRight size={16}/>:<svg width="20" height="16" viewBox="-3 -3 106 86" aria-hidden="true">
+                          <path d={shapeGeometry(s.id,100,80).d} fill="none" stroke="currentColor" strokeWidth="8"/></svg>}
                         <span>{s.name}</span>
                       </button>
                     ))}

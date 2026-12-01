@@ -78,7 +78,7 @@ function manhattan(a: Point,b: Point,obstacles: Bounds[]): Point[] {
   const result: Point[]=[];for(let u=finish;u>=0;u=prev[u])result.unshift(nodes[Math.floor(u/3)]);
   return simplify(result);
 }
-function flatten(a: Point,c: Point,b: Point,depth=0): Point[] {
+export function flatten(a: Point,c: Point,b: Point,depth=0): Point[] {
   const mid=middle(a,b),curve=middle(middle(a,c),middle(c,b));
   if(depth>=12 || Math.hypot(curve.x-mid.x,curve.y-mid.y)<=.5)return [a,b];
   const left=flatten(a,middle(a,c),curve,depth+1),right=flatten(curve,middle(c,b),b,depth+1);

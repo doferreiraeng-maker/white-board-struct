@@ -1,5 +1,26 @@
 # WhiteboardStruct
 
+### Criar etapas de um fluxograma
+
+A paleta **Fluxograma** conserva Processo, Decisão e Início/fim e acrescenta
+**Entrada/Saída** e **Documento**, identificados por nome e silhueta. Os botões
+aceitam Tab e Enter/Espaço. As duas formas novas têm área de texto e portas que
+seguem o contorno, também nas miniaturas e no PNG. São guardadas no `.wbs` v13;
+os arquivos v1–v12 continuam aceitos.
+
+Selecione uma forma para mostrar quatro alças **Próxima etapa**. Clique, ou
+foque uma alça e pressione Enter/Espaço, escolha a forma vizinha e confirme o
+rótulo com Ctrl+Enter. A etapa e a ligação entram juntas no histórico. O caminho,
+traço, cor e pontas escolhidos para a ligação acompanham as próximas etapas;
+a escolha do caminho também aparece no seletor da nova forma.
+
+Arraste uma alça para um espaço vazio para antecipar a posição e escolher a
+nova forma ali. Arraste sobre uma forma existente para ligá-la sem duplicar o nó.
+A prévia distingue os dois resultados. A nova etapa não fica sobre sua origem.
+Esc ou Cancelar no seletor preserva o quadro e devolve o foco; uma operação de
+Desfazer retira a forma recém-criada e sua seta. Edições posteriores do rótulo
+continuam sendo ações próprias do histórico.
+
 ### Caminhos, curvas e rótulos de conexões
 
 Selecione uma seta para abrir o painel **Conexões**. Escolha o caminho Reto,

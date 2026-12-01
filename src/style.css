@@ -1859,3 +1859,7 @@ dialog :is(.conflict-error, .annotation-exit-error) { margin-top: 10px; color: #
 .edge-style-panel { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; border-top: 1px solid #d5dbea; padding-top: 8px; }
 .edge-style-panel input { width: 105px; min-height: 30px; }
 .edge-style-panel [data-edge-label-input] { width: 190px; }
+.step-shapes { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0; }
+.step-shapes button { display:flex; flex-direction:column; gap:6px; align-items:center; justify-content:center; padding:12px; min-width:110px; }
+.quick-step-layer [role="button"]:focus { outline:none; }
+.quick-step-layer [role="button"]:focus circle { stroke:#d95647; stroke-width:3px; }

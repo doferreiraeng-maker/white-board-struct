@@ -32,15 +32,15 @@ import { appendNoteInk, eraseNoteInk, noteDefaultWidth, noteLayout, noteMaxWidth
 import type { ViewSize } from './minimap';
 import { ConnectionLayer } from './ConnectionLayer';
 import type { ConnectionActions } from './ConnectionLayer';
+import {shapeNames} from './shapes';
+import {QuickStepLayer} from './QuickStepLayer';
+import {stepStyle} from './quick-step';
+import type {StepStyle} from './quick-step';
 
 const branchPrefix = 'WhiteboardStruct/branch-v1:';
 let localBranch = '';
 
-export const shapeNames: Record<ShapeKind, string> = {
-  process: 'Processo',
-  decision: 'Decisão',
-  terminal: 'Início / fim',
-};
+export { shapeNames } from './shapes';
 export type Brush = { color: string; width: number; size: number; shape: ShapeKind; markerOpacity: number; tip: InkTip };
 export type CanvasActions = {
   finish(): void;
@@ -202,6 +202,11 @@ export function BoardCanvas(p: Props) {
   const [draft, setDraftState] = useState<Board | null>(null);
   const connections = useRef<ConnectionActions>(null);
   const [connectionAt, setConnectionAt] = useState<Point>();
+  const preferredStepStyle=useRef<StepStyle|undefined>(undefined);
+  useEffect(()=>{
+    const edge=p.selected.length===1?p.board.items.find(i=>i.id===p.selected[0]):undefined;
+    if(edge?.kind==='edge')preferredStepStyle.current=stepStyle(edge);
+  },[p.board.items,p.selected]);
   const [annotationDraft, setAnnotationDraft] = useState<readonly Ink[] | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null),
     editRef = useRef<Edit | null>(null);
@@ -1344,6 +1349,13 @@ export function BoardCanvas(p: Props) {
           const shape = id ? area.current?.querySelector<SVGGElement>(`[data-item="${CSS.escape(id)}"]`) : undefined;
           (shape ?? area.current)?.focus({ preventScroll: true });
         }} />}
+      {!p.present&&!p.sceneFrame&&!edit&&p.tool==='select'&&selected?.kind==='shape'&&!selected.locked&&<QuickStepLayer
+        board={shown} current={p.current} source={selected} kind={p.brush.shape}
+        style={preferredStepStyle.current??stepStyle(shown.items.find(i=>i.kind==='edge'&&(i.to===selected.id||i.from===selected.id)) as import('./model').Edge|undefined)}
+        z={z} tx={tx} ty={ty} focus={()=>area.current?.querySelector<SVGGElement>(`[data-item="${CSS.escape(selected.id)}"]`)?.focus()}
+        commit={result=>{preferredStepStyle.current=stepStyle(result.edge);if(result.board!==p.current())p.change(result.board);
+          if(result.shape){const created=result.shape;p.select(created.id);requestAnimationFrame(()=>begin(created));}
+          else{p.select(result.edge.id);area.current?.focus();}}}/>}
     </div>
   );
 }
