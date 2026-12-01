@@ -404,6 +404,12 @@ Na biblioteca, **Galeria de modelos** reúne o Roteiro de aula, a Resolução de
 
 Os modelos pessoais são arquivos portáteis `.wbs` na pasta escolhida, identificados pelo prefixo reservado `modelo-openstruct-` e separados dos quadros na interface. A galeria mostra a pasta de origem. Copie esses arquivos para outra biblioteca para levá-los junto. O catálogo local lembra nomes de modelos movidos e indica que estão indisponíveis; atualizar a galeria relê a pasta. Abrir um arquivo de modelo cria uma cópia, protegendo o original. IDs de objetos, grupos, tópicos e cenas são remapeados, e as imagens viajam dentro da cópia.
 
+## Rever etapas de um fluxograma
+
+Selecione uma ligação e use **Inserir etapa aqui**. Confira a prévia, escolha o tipo, o rótulo e as coordenadas do centro. A condição fica na ligação da origem; a nova etapa e as duas ligações entram em uma operação, com o texto pronto para editar.
+
+Selecione uma forma e use **Retirar etapa e religar** para preservar o percurso entre os vizinhos. Uma entrada e uma saída lineares são sugeridas automaticamente. Decisões, junções e retornos exigem escolher os percursos; é possível manter mais de um. Ligações não incluídas só são removidas com confirmação explícita. Cancelar preserva o fluxo e Desfazer reverte a operação inteira. Os novos percursos usam o estilo da entrada, a ponta do destino e os rótulos combinados. Etapas bloqueadas e retornos para a mesma forma são diagnosticados antes de alterar o quadro.
+
 ## Verificar
 
 ```sh

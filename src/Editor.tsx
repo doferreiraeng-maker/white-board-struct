@@ -51,6 +51,8 @@ import { placementNames } from './map-placement';
 import type { PlacementAction } from './map-placement';
 import { MapLayoutDialog } from './MapLayoutDialog';
 import { BoardCanvas } from './BoardCanvas';
+import {FlowEditDialog} from './FlowEditDialog';
+import type {FlowEdit} from './FlowEditDialog';
 import {TemplateGallery,SaveTemplateDialog} from './TemplateGallery';
 import {insertTemplate,rightOfContent} from './template-model';
 import { BoardMinimap } from './BoardMinimap';
@@ -245,6 +247,7 @@ export function Editor({
   const [camera, setCameraState] = useState(initial.camera),
     cam = useRef(camera);
   const [viewSize, setViewSize] = useState<ViewSize>({ w: 1000, h: 600 });
+  const [flowEdit,setFlowEdit]=useState<FlowEdit>();
   const [modelSave,setModelSave]=useState<Board>(),[modelGallery,setModelGallery]=useState(false);
   const [placingModel,setPlacingModel]=useState<{board:Board;title:string;at:Point}>();
   const [minimapOpen, setMinimapOpen] = useState(false);
@@ -1349,7 +1352,7 @@ export function Editor({
   }
   return (
     <main className={'editor' + (present ? ' presenting' : '')}>
-      <DesktopOpen space={space} ready={!present && !busy && !exit && !conflict && !help && !scenePrompt && !sceneFrame} open={requestLeave} notice={notice} />
+      <DesktopOpen space={space} ready={!present && !busy && !exit && !conflict && !help && !scenePrompt && !sceneFrame && !flowEdit} open={requestLeave} notice={notice} />
       {!present && (
         <header className="editor-header" inert={frameActive}>
           <div className="doc-identity">
@@ -1479,6 +1482,7 @@ export function Editor({
           <button onClick={endView}>{mode === 'focus' ? 'Sair do foco' : 'Fechar busca'}</button>
         </section>}
         <BoardCanvas
+          onInsertStep={id=>{canvas.current?.finish();setFlowEdit({mode:'insert',id,board:current()})}}
           templatePlacement={placingModel?{board:placingModel.board,at:placingModel.at,onPlace:placeModel}:undefined}
           board={board}
           projected={present ? undefined : boardSearchOpen?searchProjection:projected}
@@ -1816,6 +1820,7 @@ export function Editor({
                     {activeNote && <IconButton label="Editar nota" title="Editar nota (Enter)" onClick={() => canvas.current?.edit()}>
                       <PenLine size={16} />
                     </IconButton>}
+                    {editable?.kind==='shape'&&<IconButton label="Retirar etapa e religar" onClick={()=>{canvas.current?.finish();setFlowEdit({mode:'remove',id:editable.id,board:current()})}}><GitFork size={16}/></IconButton>}
                     {members.length > 0 && (
                       <>
                         {wholeGroup ? (
@@ -2097,6 +2102,7 @@ export function Editor({
           requestAnimationFrame(() => canvas.current?.focusTopic(item.id, topic.id));
         }} />
       )}
+      {flowEdit&&<FlowEditDialog edit={flowEdit} onClose={()=>{setFlowEdit(undefined);requestAnimationFrame(()=>canvas.current?.focus())}} onApply={(next,id)=>{if(current()!==flowEdit.board){notice('O quadro mudou. Abra novamente a operação para conferir os percursos.');setFlowEdit(undefined);return;}change(next);setSelection(id?[id]:[]);setFlowEdit(undefined);requestAnimationFrame(()=>{canvas.current?.focus();if(id)canvas.current?.edit()})}}/>}
       {exportDoc && <ExportDialog board={exportDoc.board} selected={exportDoc.selected}
         onExportBoard={() => persist('export')}
         onClose={() => setExportDoc(undefined)}
