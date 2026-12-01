@@ -418,6 +418,11 @@ Em **Exportar → Imagem vetorial SVG**, escolha o quadro, a seleção ou uma ce
 **Revisar fluxo** abre um painel que não altera o conteúdo da aula. A revisão considera o fluxo inteiro ou uma seleção capturada, com entradas e finais automáticos ou escolhidos nas listas. Etapas isoladas, caminhos não alcançáveis e ciclos sem caminho a um final são separados das sugestões de clareza, como saídas de decisão sem descrição ou com condições repetidas. Um retorno com saída, três resultados nomeados e vários finais são aceitos.
 
 Cada achado informa a regra, o objeto e uma explicação. Clique para enquadrar e selecionar o objeto correto; edições e desfazer atualizam a lista. Sugestões podem ser dispensadas nesta revisão e restauradas. Uma seleção parcial é identificada, e a falta de entradas/finais pede configuração em vez de gerar conclusões sem contexto. Fechar ou Esc devolve o foco ao quadro. Achados e dispensas ficam fora do arquivo, do histórico e das exportações.
+## Organizar fluxogramas
+
+**Organizar fluxo** oferece prévia da seleção ou do fluxograma inteiro, de cima para baixo ou da esquerda para direita. Ciclos e componentes separados são tratados sem duplicar etapas. Formas fixadas e conteúdo fora do alcance mantêm a posição; as etapas móveis são distribuídas sem sobreposição entre formas.
+
+Por padrão, estilos, portas e ajustes de dobra existentes são preservados. O diálogo permite converter ligações retas sem dobra para ortogonais, recalcular dobras ou usar ancoragem automática. Os retornos compatíveis são desviados para fora do fluxo. Avisos indicam cruzamentos remanescentes, dobras preservadas e ligações que atravessam a seleção; confira a prévia antes de aplicar. Cancelar mantém o quadro e Desfazer reverte a organização em uma operação. Para diagramas muito extensos, organize seleções de até 1.000 etapas por vez.
 
 ## Verificar
 

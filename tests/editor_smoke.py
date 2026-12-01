@@ -22,6 +22,7 @@ from board_search_smoke import check_board_search
 from library_filters_smoke import check_library_filters,check_library_folder_filters
 from flow_edit_smoke import check_flow_edit
 from flow_review_smoke import check_flow_review
+from flow_layout_smoke import check_flow_layout
 from svg_smoke import check_svg
 from templates_smoke import check_templates
 from picture_smoke import check_pictures
@@ -517,6 +518,7 @@ def main():
             check_library_folder_filters(browser, url, Path(tmp))
             check_flow_edit(browser, url, Path(tmp))
             check_flow_review(browser, url, Path(tmp))
+            check_flow_layout(browser, url, Path(tmp))
             check_svg(browser, url, Path(tmp))
             check_templates(browser, url, Path(tmp))
             check_pictures(browser, url, Path(tmp))
