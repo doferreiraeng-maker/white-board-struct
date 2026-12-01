@@ -15,6 +15,7 @@ from playwright.sync_api import expect, sync_playwright
 from clipboard_smoke import check_multiselect_clipboard, check_selection_clipboard
 from selection_smoke import check_area_selection
 from equation_smoke import check_equations
+from connections_smoke import check_connections
 from picture_smoke import check_pictures
 
 from ruler_smoke import check_ruler
@@ -500,6 +501,7 @@ def main():
             check_multiselect_clipboard(browser, url, Path(tmp))
             check_area_selection(browser, url)
             check_equations(browser, url, Path(tmp))
+            check_connections(browser, url, Path(tmp))
             check_pictures(browser, url, Path(tmp))
 
             check_ruler(browser, url, Path(tmp))

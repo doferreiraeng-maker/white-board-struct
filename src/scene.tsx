@@ -281,6 +281,7 @@ const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive, edit
   return (
     <g
       data-item={i.id} data-kind={i.kind} data-group={i.group} data-locked={i.locked || undefined}
+      tabIndex={interactive && i.kind === 'shape' ? -1 : undefined}
       transform={`translate(${i.x} ${i.y})`}
     >
       {child}
