@@ -19,6 +19,7 @@ from connections_smoke import check_connections
 from edge_styles_smoke import check_edge_styles
 from quick_step_smoke import check_quick_steps
 from board_search_smoke import check_board_search
+from templates_smoke import check_templates
 from picture_smoke import check_pictures
 
 from ruler_smoke import check_ruler
@@ -508,6 +509,7 @@ def main():
             check_edge_styles(browser, url, Path(tmp))
             check_quick_steps(browser, url, Path(tmp))
             check_board_search(browser, url, Path(tmp))
+            check_templates(browser, url, Path(tmp))
             check_pictures(browser, url, Path(tmp))
 
             check_ruler(browser, url, Path(tmp))

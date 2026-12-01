@@ -21,6 +21,8 @@ import type { Entry, LibraryEntry, Mode, OpenBoard, Workspace } from './storage'
 import { Brand, IconButton, OpenFileButton, errorMessage } from './ui';
 import { DesktopOpen } from './DesktopOpen';
 import { RecoveryList } from './RecoveryList';
+import {TemplateGallery} from './TemplateGallery';
+import {isTemplateFile,templateDocument} from './template-model';
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
@@ -223,13 +225,14 @@ export function Library({
     [loading, setLoading] = useState(true),
     [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [modelsOpen,setModelsOpen]=useState(false);
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
     listCards(space)
       .then((v) => {
-        if (active) setCards(v);
+        if (active) setCards(v.filter(e=>!isTemplateFile(e.name)));
       })
       .catch((e) => {
         if (active) setError(errorMessage(e));
@@ -360,6 +363,7 @@ export function Library({
             )}
           </section>
           <aside className="template-section">
+            <button className="btn outline" onClick={()=>setModelsOpen(true)}>Galeria de modelos</button>
             <h2>Modelo de aula</h2>
             <button
               className="template-card"
@@ -379,6 +383,7 @@ export function Library({
           </aside>
         </div>
       </main>
+      {modelsOpen&&<TemplateGallery space={space} mode="create" onClose={()=>setModelsOpen(false)} onChoose={(board,title)=>onBoard(templateDocument(board,title))}/>}
     </Shell>
   );
 }
