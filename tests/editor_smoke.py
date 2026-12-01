@@ -153,7 +153,7 @@ def run(browser, url, output):
         assert z.testzip() is None
 
     button(page, "Voltar para Meus quadros").click()
-    saved = page.get_by_role("button", name=re.compile("Aula de geometria"))
+    saved = page.locator('.board-open').filter(has_text=re.compile("Aula de geometria"))
     expect(saved).to_have_count(1)
     # Reabrir o aplicativo e confirmar a pasta/recarregamento da lista.
     page.reload()
@@ -184,7 +184,7 @@ def run(browser, url, output):
     button(portable, "Salvar").click()
     expect(portable.get_by_text("Salvo na pasta", exact=True)).to_be_visible()
     button(portable, "Voltar para Meus quadros").click()
-    expect(portable.get_by_role("button", name=re.compile("Aula de geometria"))).to_be_visible()
+    expect(portable.locator('.board-open').filter(has_text=re.compile("Aula de geometria"))).to_be_visible()
     assert not errors, errors
     other.close()
     context.close()
@@ -364,16 +364,16 @@ def check_workspace_switching(browser, url):
     expect(name).to_have_value("Aula na pasta A")
     expect(page.locator(".doc-title small")).to_have_text("Salvo na pasta")
     button(page, "Voltar para Meus quadros").click()
-    expect(page.get_by_role("button", name=re.compile("Aula na pasta A"))).to_be_visible()
+    expect(page.locator('.board-open').filter(has_text=re.compile("Aula na pasta A"))).to_be_visible()
     page.reload()
     expect(page.get_by_text("Sala A",exact=True)).to_be_visible()
     button(page, "Abrir biblioteca").click()
-    expect(page.get_by_role("button", name=re.compile("Aula na pasta A"))).to_be_visible()
+    expect(page.locator('.board-open').filter(has_text=re.compile("Aula na pasta A"))).to_be_visible()
     button(page, "Trocar pasta").click()
     page.evaluate("sessionStorage.setItem('test-folder','Sala B')")
     button(page, "Escolher outra pasta").click()
     expect(page.get_by_text("Sala B",exact=True)).to_be_visible()
-    expect(page.get_by_role("button", name=re.compile("Aula na pasta A"))).to_have_count(0)
+    expect(page.locator('.board-open').filter(has_text=re.compile("Aula na pasta A"))).to_have_count(0)
     counts=page.evaluate("""async () => {
       const root=await navigator.storage.getDirectory();
       const names=async folder=>{const d=await root.getDirectoryHandle(folder);const items=[];for await(const k of d.keys())items.push(k);return items;};
