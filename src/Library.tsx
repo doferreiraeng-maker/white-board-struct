@@ -34,6 +34,8 @@ function CardPreview({entry}:{entry:LibraryEntry}){
   },[]);
   return <div className="card-thumb" ref={host}>{entry.card?.preview?(visible?<img src={entry.card.preview} alt="" loading="lazy" decoding="async"/>:<FileIcon size={30}/>):<><FileIcon size={30}/><span>{entry.readError?'Falha de leitura':'Prévia indisponível'}</span></>}</div>;
 }
+import {TemplateGallery} from './TemplateGallery';
+import {isTemplateFile,templateDocument} from './template-model';
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
@@ -253,13 +255,14 @@ export function Library({
     writeQueue.current=writeQueue.current.catch(()=>{}).then(()=>writeLocalSetting(key,value)).catch(()=>notice('Não foi possível guardar as preferências. Tente alterar o filtro novamente.'));
   }
   const currentCards=cardsSpace===space.id?cards:[],shown=visibleLibrary(currentCards,preferences);
+  const [modelsOpen,setModelsOpen]=useState(false);
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
     listCards(space)
       .then((v) => {
-        if (active) setCards(v);
+        if (active) setCards(v.filter(e=>!isTemplateFile(e.name)));
       })
       .catch((e) => {
         if (active) setError(errorMessage(e));
@@ -396,6 +399,7 @@ export function Library({
             )}
           </section>
           <aside className="template-section">
+            <button className="btn outline" onClick={()=>setModelsOpen(true)}>Galeria de modelos</button>
             <h2>Modelo de aula</h2>
             <button
               className="template-card"
@@ -415,6 +419,7 @@ export function Library({
           </aside>
         </div>
       </main>
+      {modelsOpen&&<TemplateGallery space={space} mode="create" onClose={()=>setModelsOpen(false)} onChoose={(board,title)=>onBoard(templateDocument(board,title))}/>}
     </Shell>
   );
 }

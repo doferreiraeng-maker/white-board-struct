@@ -398,6 +398,11 @@ Com o editor aberto, a aula chega à janela usada por último. Se houver ediçõ
 Use **Buscar aulas** para procurar pelo título ou nome do arquivo, com ou sem acentos e maiúsculas. **Só favoritos** filtra as estrelas marcadas nos cartões; **Ordenar por** alterna entre modificação recente e título. Nomes de arquivos desempatarão títulos e datas iguais. Busca, filtro, ordem e favoritos são guardados por pasta. Documentos atuais usam sua identidade no cabeçalho; arquivos antigos sem essa informação usam o nome como alternativa. Copiar o mesmo nome para outra pasta não compartilha favoritos.
 
 A listagem lê somente o prefixo com `card.json`, sem abrir todas as imagens dos documentos. As miniaturas são exibidas à medida que os cartões se aproximam da área visível. Pasta vazia, busca sem resultado, falha de leitura e falta de prévia têm mensagens próprias. Um arquivo com erro não interrompe a listagem dos demais. **Atualizar lista** relê a pasta, e **Trocar pasta** troca a lista e suas preferências.
+## Modelos de aula
+
+Na biblioteca, **Galeria de modelos** reúne o Roteiro de aula, a Resolução de exercício (cenas Enunciado, Desenvolvimento e Síntese) e o Bilhete de saída. Cada uso abre uma aula independente; salve-a normalmente para uma turma. No editor, **Salvar como modelo** cria outra cópia com nome e prévia, sem alterar a aula nem sobrescrever modelos com título igual. **Inserir modelo** permite clicar na posição desejada, informar coordenadas ou inserir à direita do conteúdo. Esc cancela; desfazer remove toda a inserção, inclusive suas cenas.
+
+Os modelos pessoais são arquivos portáteis `.wbs` na pasta escolhida, identificados pelo prefixo reservado `modelo-openstruct-` e separados dos quadros na interface. A galeria mostra a pasta de origem. Copie esses arquivos para outra biblioteca para levá-los junto. O catálogo local lembra nomes de modelos movidos e indica que estão indisponíveis; atualizar a galeria relê a pasta. Abrir um arquivo de modelo cria uma cópia, protegendo o original. IDs de objetos, grupos, tópicos e cenas são remapeados, e as imagens viajam dentro da cópia.
 
 ## Verificar
 
