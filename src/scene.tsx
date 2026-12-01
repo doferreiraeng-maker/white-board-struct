@@ -14,6 +14,8 @@ import { renderEquation } from './equation';
 import type { Equation } from './model';
 import { PictureGraphic } from './PictureGraphic';
 import { pictureFrame } from './picture';
+import { routeBox } from './edge-path';
+import type { EdgeLine } from './edge-path';
 
 function EquationGraphic({ equation }: { equation: Equation }) {
   const [url,setUrl]=useState<string>(),[error,setError]=useState(false);
@@ -207,11 +209,27 @@ function NoteGlyph({ note, editing }: { note: Note; editing?: boolean }) {
 }
 
 const Glyph = memo(function Glyph({ i, line, url, activeTopic, interactive, editingText }: {
-  i: Item; line?: [Point, Point]; url?: string; activeTopic?: string; interactive?: boolean; editingText?: boolean;
+  i: Item; line?: EdgeLine; url?: string; activeTopic?: string; interactive?: boolean; editingText?: boolean;
 }) {
   if (i.kind === 'mind-map') return <MindMapGlyph map={i} activeTopic={activeTopic} interactive={interactive} />;
   if (i.kind === 'edge') {
     if (!line) return null;
+    if (line.route) {
+      const r=line.route, label=r.label;
+      return <g data-item={i.id} data-kind="edge">
+        <path data-edge-hit="" d={r.d} stroke="transparent" strokeWidth="15" fill="none" />
+        <path data-edge-path="" d={r.d} fill="none" stroke={i.color} strokeWidth={edgeStroke}
+          strokeDasharray={i.dash==='dotted'?'1 7':undefined} strokeLinecap="round" strokeLinejoin="round" />
+        {r.tips.map((p,n)=><path key={n} data-edge-tip="" d={`M${p[0].x} ${p[0].y}L${p[1].x} ${p[1].y}L${p[2].x} ${p[2].y}`}
+          fill="none" stroke={i.color} strokeWidth={edgeStroke} strokeLinecap="round" strokeLinejoin="round" />)}
+        {label && <g data-edge-label="" role="img" aria-label={`Rótulo da conexão: ${i.label}`}>
+          <rect x={label.x} y={label.y} width={label.w} height={label.h} rx="4" fill={boardPaper} />
+          <text x={label.x+label.w/2} y={label.y+20} fill={i.color} textAnchor="middle" fontSize="14" fontWeight="600">
+            {label.lines.map((text,n)=><tspan key={n} x={label.x+label.w/2} dy={n?19:0}>{text}</tspan>)}
+          </text>
+        </g>}
+      </g>;
+    }
     const [a, b] = line,
       tip = arrow(a, b);
     return (
@@ -365,6 +383,7 @@ function paintedBounds(item: Item, lines: ReturnType<typeof edges>): Bounds | un
   if (item.kind === 'edge') {
     const line = lines.get(item.id);
     if (!line) return;
+    if (line.route) return pad(routeBox(line.route),edgeStroke/2);
     const [a, b] = line, { left, right } = arrow(a, b);
     const xs = [a.x, b.x, left.x, right.x], ys = [a.y, b.y, left.y, right.y];
     const x = Math.min(...xs), y = Math.min(...ys);
@@ -475,6 +494,19 @@ async function paintScene(ctx: CanvasRenderingContext2D, scene: RasterScene) {
     if (i.kind === 'edge') {
       const line = scene.lines.get(i.id);
       if (!line) continue;
+      if (line.route) {
+        const r=line.route,p=r.points,label=r.label;
+        ctx.strokeStyle=i.color;ctx.lineWidth=edgeStroke;ctx.setLineDash(i.dash==='dotted'?[1,7]:[]);
+        ctx.beginPath();ctx.moveTo(p[0].x,p[0].y);
+        if(r.control)ctx.quadraticCurveTo(r.control.x,r.control.y,p.at(-1)!.x,p.at(-1)!.y);
+        else p.slice(1).forEach(at=>ctx.lineTo(at.x,at.y));
+        ctx.stroke();ctx.setLineDash([]);
+        for(const tip of r.tips){ctx.beginPath();ctx.moveTo(tip[0].x,tip[0].y);ctx.lineTo(tip[1].x,tip[1].y);ctx.lineTo(tip[2].x,tip[2].y);ctx.stroke();}
+        if(label){ctx.fillStyle=boardPaper;ctx.fillRect(label.x,label.y,label.w,label.h);
+          ctx.fillStyle=i.color;ctx.font='600 14px Barlow, sans-serif';ctx.textAlign='center';
+          label.lines.forEach((text,n)=>ctx.fillText(text,label.x+label.w/2,label.y+20+n*19));ctx.textAlign='start';}
+        continue;
+      }
       const [a, b] = line;
       const tip = arrow(a, b);
       ctx.strokeStyle = i.color;
