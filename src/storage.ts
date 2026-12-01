@@ -460,3 +460,7 @@ export async function exportPng(name: string, image: Blob) {
     return call<boolean>('export_png', new Uint8Array(await image.arrayBuffer()), { 'x-board-name': encodeURIComponent(name) });
   return download(name, image);
 }
+export async function exportSvg(name:string,image:Blob){
+  if(native())return call<boolean>('export_svg',new Uint8Array(await image.arrayBuffer()),{'x-board-name':encodeURIComponent(name)});
+  return download(name,image);
+}

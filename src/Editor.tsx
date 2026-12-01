@@ -2102,7 +2102,7 @@ export function Editor({
         onClose={() => setExportDoc(undefined)}
         onExported={() => {
           setExportDoc(undefined);
-          notice('Imagem PNG exportada.');
+          notice('Imagem exportada.');
         }} />}
       {scenePrompt && (
         <SceneTitleDialog prompt={scenePrompt} onClose={() => setScenePrompt(undefined)} onSubmit={saveScene} />
