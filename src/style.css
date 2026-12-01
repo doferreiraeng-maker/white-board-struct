@@ -1875,3 +1875,15 @@ dialog :is(.conflict-error, .annotation-exit-error) { margin-top: 10px; color: #
 .board-search-panel li button:hover { border-color:#394ad0;background:#f8f9ff; }
 .board-search-panel li button strong { font-size:12px; }
 .board-search-panel [aria-current="true"] { border-color:#394ad0;background:#eef0ff; }
+.library-filters {display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:14px 0}
+.library-filters label {display:grid;gap:6px;font-size:14px}
+.library-filters label:first-child {flex:1;min-width:180px}
+.library-filters :is(input[type=search],select) {min-height:38px;padding:7px;border:1px solid var(--line);border-radius:6px;max-width:100%;background:white;color:inherit}
+.library-filters .favorites-filter {display:flex;align-items:center;gap:6px;min-height:38px}
+.board-card {position:relative}
+.board-open {display:block;width:100%;padding:0;border:0;background:transparent;text-align:left;color:inherit}
+.board-open .card-info {padding-right:45px}
+.card-favorite {position:absolute;right:8px;bottom:10px;display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--line);border-radius:6px;background:white;color:var(--sub)}
+.card-favorite[aria-pressed=true] {color:#9a6408;background:#fff5d6}
+.card-thumb span {font-size:12px}
+.card-read-error {color:#9d2724}

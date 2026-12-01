@@ -27,7 +27,7 @@ export const imageTypes: Record<string, string> = {
   'image/webp': 'webp',
   'image/gif': 'gif',
 };
-export type Card = { title: string; count: number; preview?: string };
+export type Card = { title: string; count: number; preview?: string; id?:string };
 const broken = () =>
   new Error('O arquivo não contém um quadro WhiteboardStruct válido. Pode estar incompleto ou danificado.');
 const object = (v: unknown): v is Record<string, unknown> =>
@@ -178,7 +178,7 @@ export function cardFromPrefix(bytes: Uint8Array): Card | undefined {
       /^data:image\/(?:png|webp|jpeg);base64,[a-zA-Z0-9+/=]+$/.test(data.preview)
         ? data.preview
         : undefined;
-    return { title: data.title, count: Number(data.count), preview };
+    return { title: data.title, count: Number(data.count), preview,...(typeof data.id==='string'&&/^[a-zA-Z0-9_-]{1,180}$/.test(data.id)?{id:data.id}:{}) };
   } catch {
     return;
   }
@@ -245,7 +245,7 @@ export function checkBoardCapacity(board: Board) {
 }
 
 export function pack(board: Board, camera: Camera, preview?: string): Uint8Array<ArrayBuffer> {
-  const card: Card = { title: board.title, count: board.items.length };
+  const card: Card = { title: board.title, count: board.items.length, id:board.id };
   if (preview && preview.length < 57000) card.preview = preview;
   const entries: Zippable = { 'card.json': [strToU8(JSON.stringify(card)), { level: 0 }] };
   const assets: Record<string, string> = {};
