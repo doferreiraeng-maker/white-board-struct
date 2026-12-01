@@ -3,7 +3,8 @@ import type {Board,Point} from './model.ts';
 import {copySelection,pasteSelection} from './selection-clipboard.ts';
 import {checkBoardCapacity} from './archive.ts';
 export const templatePrefix='modelo-openstruct-';
-export const isTemplateFile=(name:string)=>/^modelo-openstruct-[a-zA-Z0-9_-]+\.wbs$/.test(name);
+// Match the UUID generated when saving a template, not a user's ordinary filename with the same prefix.
+export const isTemplateFile=(name:string)=>/^modelo-openstruct-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.wbs$/.test(name);
 export function cloneTemplate(source:Board,title=source.title):Board{
   const base={...blank(title),grid:source.grid,
     ...(source.background?{background:structuredClone(source.background)}:{}),...(source.snap!==undefined?{snap:source.snap}:{})};

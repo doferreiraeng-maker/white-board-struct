@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {pack,unpack} from '../src/archive.ts';
-import {blank,initialCamera,contentBounds} from '../src/model.ts';
+import {blank,initialCamera,contentBounds,uid} from '../src/model.ts';
 import {createHistory,record,step} from '../src/history.ts';
 import {cloneTemplate,insertTemplate,builtinTemplates,isTemplateFile,rightOfContent} from '../src/template-model.ts';
 const {board}=unpack(await readFile(new URL('./fixtures/whiteboardstruct-0.1.0.wbs',import.meta.url)));
@@ -31,9 +31,13 @@ test('inserção desloca cenas e pode ser desfeita inteira sem perder a aula atu
   assert.ok(rightOfContent(next,source).x>contentBounds(next.items).x+contentBounds(next.items).w);
   assert.throws(()=>insertTemplate(dest,blank(),position),/não contém/);assert.throws(()=>insertTemplate(dest,source,{x:NaN,y:0}),/posição/);
 });
-test('modelos originais têm cenas e perguntas previstas e arquivos reservados não confundem aulas',()=>{
+test('modelos originais têm cenas e perguntas previstas',()=>{
   assert.deepEqual(builtinTemplates[1].create().scenes.map(s=>s.title),['Enunciado','Desenvolvimento','Síntese']);
   assert.deepEqual(builtinTemplates[2].create().items.map(i=>i.text),['O que ficou claro?','Qual dúvida ficou?']);
   for(const t of builtinTemplates)assert.deepEqual(unpack(pack(t.create(),initialCamera)).board.items.map(i=>i.kind),t.create().items.map(i=>i.kind));
-  assert.ok(isTemplateFile('modelo-openstruct-abc-123.wbs'));assert.ok(!isTemplateFile('aula.wbs'));assert.ok(!isTemplateFile('../modelo-openstruct-a.wbs'));
+});
+test('somente o nome gerado para um modelo o separa dos quadros da biblioteca',()=>{
+  const generated=`modelo-openstruct-${uid()}.wbs`;
+  assert.ok(isTemplateFile(generated));
+  for(const name of ['aula.wbs','modelo-openstruct-pilares.wbs','modelo-openstruct-abc-123.wbs',`../${generated}`])assert.ok(!isTemplateFile(name),name);
 });

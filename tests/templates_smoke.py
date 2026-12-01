@@ -1,4 +1,5 @@
 """Galeria pessoal, duas turmas, cópia portátil e inserção atômica."""
+from base64 import b64encode
 from io import BytesIO
 from json import loads,dumps
 from zipfile import ZipFile
@@ -59,6 +60,20 @@ def check_templates(browser,url,output):
         assert page.evaluate('document.documentElement.scrollWidth===innerWidth')
         assert gallery.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
         assert not errors,errors
+
+    # Existing or manually renamed boards can share the prefix without being models.
+    with browser.new_context() as context:
+        page=context.new_page();page.goto(url);button(page,'Abrir biblioteca').click()
+        file=scene_file();name='modelo-openstruct-pilares.wbs'
+        page.evaluate("""async ({name,data})=>{
+          const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('whiteboardstruct-library',2);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)});
+          const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+          await new Promise((resolve,reject)=>{const t=db.transaction('files','readwrite');t.objectStore('files').put({name,modified:Date.now(),size:bytes.length,revision:'legacy-template-name',data:new Blob([bytes])});t.oncomplete=resolve;t.onerror=()=>reject(t.error)});db.close();
+        }""",dict(name=name,data=b64encode(file['buffer']).decode()))
+        button(page,'Atualizar lista').click()
+        card=page.locator(f'.board-card[title="{name}"]');expect(card).to_be_visible();card.click()
+        expect(page.get_by_label('Título do quadro')).to_have_value('Aula de fundações')
+        expect(page.locator('.doc-title small')).to_have_text('Salvo na pasta')
 
 def check_templates_touch(browser,url,output):
     from editor_smoke import check_touch_viewport
