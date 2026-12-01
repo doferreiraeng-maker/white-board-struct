@@ -29,6 +29,7 @@ from presentation_smoke import check_free_presentation, check_scene_presentation
 from presentation_annotations_smoke import check_incorporated_annotations, check_scene_annotations
 from text_box_smoke import check_legacy_text_width, check_text_boxes
 from notes_smoke import check_notes
+from minimap_smoke import check_minimap, check_touch_minimap
 from presets_smoke import check_presets
 from pen_smoke import check_palm_and_eraser, check_pressure_ink
 from laser_smoke import check_laser_fullscreen, check_laser_presentation
@@ -507,6 +508,8 @@ def main():
             check_text_boxes(browser, url, Path(tmp))
             check_legacy_text_width(browser, url, ROOT / "tests" / "fixtures" / "whiteboardstruct-0.1.0.wbs")
             check_notes(browser, url, Path(tmp))
+            check_minimap(browser, url, Path(tmp))
+            check_touch_minimap(browser, url)
             check_recovery(browser, url, PNG)
             check_recovery_folders(browser, url, ROOT / "tests" / "fixtures" / "whiteboardstruct-0.1.0.wbs")
             check_legacy_board(browser, url, Path(tmp))

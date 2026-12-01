@@ -39,6 +39,7 @@ import {
   BookmarkPlus,
   LassoSelect,
   StickyNote,
+  Map as MapIcon,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { DesktopOpen } from './DesktopOpen';
@@ -50,6 +51,8 @@ import { placementNames } from './map-placement';
 import type { PlacementAction } from './map-placement';
 import { MapLayoutDialog } from './MapLayoutDialog';
 import { BoardCanvas } from './BoardCanvas';
+import { BoardMinimap } from './BoardMinimap';
+import type { ViewSize } from './minimap';
 import { BoardScenesPanel, SceneTitleDialog } from './BoardScenes';
 import type { ScenePrompt } from './BoardScenes';
 import { SceneFrameCoordinates, SceneFrameToolbar } from './SceneFrameControls';
@@ -227,6 +230,9 @@ export function Editor({
   const board = timeline.present;
   const [camera, setCameraState] = useState(initial.camera),
     cam = useRef(camera);
+  const [viewSize, setViewSize] = useState<ViewSize>({ w: 1000, h: 600 });
+  const [minimapOpen, setMinimapOpen] = useState(false);
+  const minimapButton = useRef<HTMLButtonElement>(null);
   const [entry, setEntry] = useState(initial.entry),
     file = useRef(initial.entry);
   const [tool, setTool] = useState<Tool>('pen'),
@@ -384,6 +390,7 @@ export function Editor({
     ? item.topics.find((topic) => topic.id === selectedTopic) ?? item.topics.find((topic) => topic.id === item.rootId)
     : undefined;
   const outlineMap = !present && item?.kind === 'mind-map' && item.id === outlineId ? item : undefined;
+  const minimapAvailable = !present && !mode && !outlineMap && !sceneFrame;
   const shownOutline = outlineMap && (projected?.id === outlineId ? projected : outlineMap);
   const outlineTopicId = shownOutline && visibleAncestor(shownOutline, topic?.id ?? shownOutline.rootId);
   const pasteMap = outlinePaste && 'mapId' in outlinePaste ? maps.find(map => map.id === outlinePaste.mapId) : undefined;
@@ -452,6 +459,10 @@ export function Editor({
   function closeScenes() {
     setScenesOpen(false);
     scenesButton.current?.focus({ preventScroll: true });
+  }
+  function closeMinimap() {
+    setMinimapOpen(false);
+    minimapButton.current?.focus({ preventScroll: true });
   }
   function locateScene(scene: BoardScene) {
     flush();
@@ -1037,7 +1048,7 @@ export function Editor({
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || help || presetsOpen || exit || conflict || topicPrompt || outlinePaste || exportDoc || scenePrompt || sceneCoordinates || annotationExit || (e.target instanceof Element && e.target.closest('dialog'))) return;
+      if (e.defaultPrevented || help || presetsOpen || exit || conflict || topicPrompt || outlinePaste || exportDoc || scenePrompt || sceneCoordinates || annotationExit || (e.target instanceof Element && e.target.closest('dialog,[data-minimap]'))) return;
       const target = e.target instanceof Element ? e.target : null,
         editing = !!target?.closest('input,textarea,select,[contenteditable=true]'),
         cmd = e.ctrlKey || e.metaKey;
@@ -1415,6 +1426,8 @@ export function Editor({
           change={change}
           onPendingChange={setCanvasPending}
           onEditActivity={writer.schedule}
+          view={viewSize}
+          onViewport={setViewSize}
           camera={camera}
           onCamera={onCanvasCamera}
           tool={tool}
@@ -1828,6 +1841,13 @@ export function Editor({
           </div>
         </>}
         {!presentingScene && <div className="view-dock">
+          {minimapAvailable && minimapOpen && <BoardMinimap items={board.items} camera={camera} view={viewSize}
+            onNavigate={at => {
+              const previous = cam.current;
+              if (Number.isFinite(at.x) && Number.isFinite(at.y) && (at.x !== previous.x || at.y !== previous.y))
+                onCanvasCamera({ ...previous, ...at });
+            }}
+            onFit={() => canvas.current?.fit()} onClose={closeMinimap} />}
           {present && <LaserButton active={laser} onToggle={toggleLaser} />}
           {!present && !sceneFrame && (
             <>
@@ -1865,7 +1885,7 @@ export function Editor({
             aria-label="Restaurar zoom de 100%"
             onClick={() => present ? zoomPresentation(1 / cam.current.zoom) : canvas.current?.zoom(1 / cam.current.zoom)}
           >
-            {Math.round(camera.zoom * 100)}%
+            {camera.zoom < 0.01 ? Number((camera.zoom * 100).toFixed(2)).toLocaleString('pt-BR') : Math.round(camera.zoom * 100)}%
           </button>
           <IconButton label="Aumentar zoom" onClick={() => present ? zoomPresentation(1.25) : canvas.current?.zoom(1.25)}>
             <Plus />
@@ -1878,11 +1898,21 @@ export function Editor({
           >
             <Expand />
           </IconButton>
+          {minimapAvailable && <button type="button" ref={minimapButton} className={'icon-button' + (minimapOpen ? ' active' : '')}
+            aria-label="Minimapa" title="Minimapa do quadro" aria-expanded={minimapOpen}
+            aria-controls={minimapOpen ? 'board-minimap' : undefined}
+            onClick={() => {
+              if (minimapOpen) closeMinimap();
+              else { canvas.current?.finish(); setScenesOpen(false); setMinimapOpen(true); }
+            }}><MapIcon /></button>}
           {!present && !mode && !sceneFrame && (
             <button className="btn quiet scene-toggle" type="button" ref={scenesButton}
               aria-label="Cenas" title="Cenas do quadro" aria-expanded={scenesOpen}
               aria-controls={scenesOpen ? 'board-scenes' : undefined}
-              onClick={() => scenesOpen ? closeScenes() : setScenesOpen(true)}>
+              onClick={() => {
+                if (scenesOpen) closeScenes();
+                else { setMinimapOpen(false); setScenesOpen(true); }
+              }}>
               <ListOrdered /> <span>Cenas</span>
             </button>
           )}
@@ -1932,6 +1962,7 @@ export function Editor({
               ['Mover o quadro', 'Espaço + arrastar'],
               ['Zoom no cursor', 'Roda do mouse'],
               ['Enquadrar conteúdo', '0'],
+              ['Mover a vista no minimapa', 'Setas / Shift+setas'],
               ['Desfazer / refazer', 'Ctrl+Z / Ctrl+Shift+Z'],
               ['Copiar / recortar seleção', 'Ctrl+C / Ctrl+X'],
               ['Colar uma seleção ou imagem', 'Ctrl+V'],
