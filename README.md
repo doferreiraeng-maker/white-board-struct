@@ -86,6 +86,12 @@ Instale ou atualize pelo **Struct Launcher**. A distribuição oficial oferece i
 
 A roda do mouse aplica zoom sobre o cursor. A mão, a tecla Espaço com arraste ou o botão do meio deslocam a vista. Em telas de toque, dois dedos movem a vista e ajustam o zoom. O modo **Apresentar** amplia a área visível e oculta as ferramentas de edição.
 
+### Navegar com o minimapa
+
+Abra **Minimapa** junto aos controles de zoom. O contorno azul mostra a área visível. Clique ou toque em outra região para centralizar a vista, ou arraste o contorno para explorar. Se a câmera estiver longe do conteúdo, o minimapa inclui os dois na visão geral.
+
+Com o foco no minimapa, use as **setas** para mover a câmera, **Shift+setas** para passos maiores, **0** para enquadrar o conteúdo e **Esc** para recolher. Navegar não cria objetos nem ocupa um passo de desfazer.
+
 Cada traço, arraste, passagem da borracha ou edição de texto concluída ocupa um passo em **Desfazer**. **Esc** cancela a edição em andamento. Ao voltar ao conteúdo da última gravação, o indicador volta a **Salvo na pasta**. Você pode navegar e sair do quadro livremente. Para reabri-lo com o novo enquadramento, clique em **Salvar** depois de ajustar a vista.
 
 ### Caixas de texto
