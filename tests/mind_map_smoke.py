@@ -341,7 +341,13 @@ def check_branch_moves(browser, url):
         expect(page.get_by_text("Salvo na pasta", exact=True)).to_be_visible()
         button(page, "Voltar para Meus quadros").click()
         button(page, "Novo quadro").click()
-        page.get_by_test_id("canvas").press("Control+v")
+        page.evaluate("""async () => {
+          const text = await navigator.clipboard.readText();
+          const data = new DataTransfer();
+          data.setData('text/plain', text);
+          document.querySelector('[data-testid=canvas]').dispatchEvent(
+            new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));
+        }""")
         expect(topic_on(page, "Ensaios")).to_have_attribute("aria-level", "1")
         expect(topic_on(page, "Solo")).to_have_attribute("aria-level", "2")
         expect(topic_on(page, "Curso")).to_have_count(0)
