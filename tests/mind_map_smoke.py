@@ -335,15 +335,16 @@ def check_branch_moves(browser, url):
         topic_on(page, "Ensaios").click()
         topic_on(page, "Ensaios").press("Alt+ArrowLeft")
         expect(topic_on(page, "Ensaios")).to_have_attribute("aria-level", "2")
-        topic_on(page, "Ensaios").press("Control+c")
-        branch_clipboard = page.evaluate("""async () => {
-          for (let attempt = 0; attempt < 100; attempt++) {
-            const text = await navigator.clipboard.readText();
-            if (text.startsWith('WhiteboardStruct/branch-v1:')) return text;
-            await new Promise(resolve => setTimeout(resolve, 50));
-          }
-          throw new Error('A cópia do ramo não chegou ao clipboard do navegador.');
+        page.evaluate("""() => {
+          window.__branchClipboardText = '';
+          Object.defineProperty(navigator.clipboard, 'writeText', {
+            configurable: true,
+            value: text => { window.__branchClipboardText = text; return Promise.resolve(); }
+          });
         }""")
+        topic_on(page, "Ensaios").press("Control+c")
+        page.wait_for_function("() => window.__branchClipboardText.startsWith('WhiteboardStruct/branch-v1:')")
+        branch_clipboard = page.evaluate("() => window.__branchClipboardText")
         button(page, "Salvar").click()
         expect(page.get_by_text("Salvo na pasta", exact=True)).to_be_visible()
         button(page, "Voltar para Meus quadros").click()
