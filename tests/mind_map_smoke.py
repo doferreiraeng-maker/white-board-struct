@@ -337,17 +337,17 @@ def check_branch_moves(browser, url):
         expect(topic_on(page, "Ensaios")).to_have_attribute("aria-level", "2")
         topic_on(page, "Ensaios").press("Control+c")
         page.wait_for_function("async () => (await navigator.clipboard.readText()).startsWith('WhiteboardStruct/branch-v1:')")
+        branch_clipboard = page.evaluate("() => navigator.clipboard.readText()")
         button(page, "Salvar").click()
         expect(page.get_by_text("Salvo na pasta", exact=True)).to_be_visible()
         button(page, "Voltar para Meus quadros").click()
         button(page, "Novo quadro").click()
-        page.evaluate("""async () => {
-          const text = await navigator.clipboard.readText();
+        page.evaluate("""text => {
           const data = new DataTransfer();
           data.setData('text/plain', text);
           document.querySelector('[data-testid=canvas]').dispatchEvent(
             new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));
-        }""")
+        }""", branch_clipboard)
         expect(topic_on(page, "Ensaios")).to_have_attribute("aria-level", "1")
         expect(topic_on(page, "Solo")).to_have_attribute("aria-level", "2")
         expect(topic_on(page, "Curso")).to_have_count(0)
