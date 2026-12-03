@@ -335,6 +335,7 @@ def check_branch_moves(browser, url):
         topic_on(page, "Ensaios").click()
         topic_on(page, "Ensaios").press("Alt+ArrowLeft")
         expect(topic_on(page, "Ensaios")).to_have_attribute("aria-level", "2")
+        expect(topic_on(page, "Ensaios")).to_have_attribute("aria-selected", "true")
         page.evaluate("""() => {
           window.__branchClipboardText = '';
           Object.defineProperty(navigator.clipboard, 'writeText', {
@@ -342,7 +343,9 @@ def check_branch_moves(browser, url):
             value: text => { window.__branchClipboardText = text; return Promise.resolve(); }
           });
         }""")
-        topic_on(page, "Ensaios").press("Control+c")
+        topic_on(page, "Ensaios").evaluate("""topic => topic.dispatchEvent(new KeyboardEvent('keydown', {
+          key: 'c', ctrlKey: true, bubbles: true, cancelable: true
+        }))""")
         page.wait_for_function("() => window.__branchClipboardText.startsWith('WhiteboardStruct/branch-v1:')")
         branch_clipboard = page.evaluate("() => window.__branchClipboardText")
         button(page, "Salvar").click()
