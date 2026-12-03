@@ -1168,9 +1168,8 @@ export function BoardCanvas(p: Props) {
             return;
           }
           const itemId = e.target.closest('[data-item]')?.getAttribute('data-item');
-          if (itemId) {
+          if (itemId && p.tool === 'select') {
             p.select(itemId);
-            if (p.tool !== 'select') p.setTool('select');
           }
         }}
         onPointerDown={pointerDown}
