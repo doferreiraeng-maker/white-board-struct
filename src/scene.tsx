@@ -108,6 +108,15 @@ function MindMapGlyph({ map, activeTopic, interactive }: {
         <g key={id} fill="none" transform={offset ? `translate(${offset.x} ${offset.y})` : undefined}>
           <path d={path} stroke="transparent" strokeWidth="14" />
           <path d={path} stroke={mapLink} strokeWidth={mapLinkStroke} />
+          {(() => {
+            const topic = map.topics.find(value => value.id === id), child = nodes.find(value => value.topic.id === id),
+              parent = topic?.parentId ? nodes.find(value => value.topic.id === topic.parentId) : undefined;
+            if (!topic?.parentLabel || !child || !parent) return null;
+            return <text x={(child.x + child.w / 2 + parent.x + parent.w / 2) / 2}
+              y={(child.y + child.h / 2 + parent.y + parent.h / 2) / 2 - 5} fill="#394ad0"
+              fontSize="12" fontWeight="600" textAnchor="middle" paintOrder="stroke" stroke="white"
+              strokeWidth="4" strokeLinejoin="round" pointerEvents="none">{topic.parentLabel}</text>;
+          })()}
         </g>
       ))}
       {nodes.map(({ topic, x, y, w, h, level, lines }) => {

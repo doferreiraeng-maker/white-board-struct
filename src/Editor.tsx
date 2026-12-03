@@ -56,6 +56,8 @@ import {FlowReviewPanel} from './FlowReviewPanel';
 import {FlowLayoutDialog} from './FlowLayoutDialog';
 import {FlowEditDialog} from './FlowEditDialog';
 import type {FlowEdit} from './FlowEditDialog';
+import { MapFlowDialog } from './MapFlowDialog';
+import type { MapFlowRequest } from './MapFlowDialog';
 import {TemplateGallery,SaveTemplateDialog} from './TemplateGallery';
 import {insertTemplate,rightOfContent} from './template-model';
 import { BoardMinimap } from './BoardMinimap';
@@ -343,6 +345,7 @@ export function Editor({
   const [viewSize, setViewSize] = useState<ViewSize>({ w: 1000, h: 600 });
   const [flowReviewOpen,setFlowReviewOpen]=useState(false);
   const [flowLayout,setFlowLayout]=useState<{board:Board;selected:string[]}>();
+  const [mapFlow,setMapFlow]=useState<MapFlowRequest>();
   const [flowEdit,setFlowEdit]=useState<FlowEdit>();
   const [modelSave,setModelSave]=useState<Board>(),[modelGallery,setModelGallery]=useState(false);
   const [placingModel,setPlacingModel]=useState<{board:Board;title:string;at:Point}>();
@@ -1257,7 +1260,7 @@ export function Editor({
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || help || presetsOpen || exit || conflict || topicPrompt || relationsOpen || outlinePaste || exportDoc || pdfImport || scenePrompt || sceneCoordinates || annotationExit || (e.target instanceof Element && e.target.closest('dialog,[data-minimap]'))) return;
+      if (e.defaultPrevented || help || presetsOpen || exit || conflict || topicPrompt || relationsOpen || mapFlow || outlinePaste || exportDoc || pdfImport || scenePrompt || sceneCoordinates || annotationExit || (e.target instanceof Element && e.target.closest('dialog,[data-minimap]'))) return;
       const target = e.target instanceof Element ? e.target : null,
         editing = !!target?.closest('input,textarea,select,[contenteditable=true]'),
         cmd = e.ctrlKey || e.metaKey;
@@ -1504,7 +1507,7 @@ export function Editor({
   }
   return (
     <main className={'editor' + (present ? ' presenting' : '')}>
-      <DesktopOpen space={space} ready={!present && !busy && !exit && !conflict && !help && !scenePrompt && !sceneFrame && !flowEdit && !flowLayout && !pdfImport} open={requestLeave} notice={notice} />
+      <DesktopOpen space={space} ready={!present && !busy && !exit && !conflict && !help && !scenePrompt && !sceneFrame && !flowEdit && !flowLayout && !mapFlow && !pdfImport} open={requestLeave} notice={notice} />
       {!present && (
         <header className="editor-header" inert={frameActive}>
           <div className="doc-identity">
@@ -1570,6 +1573,8 @@ export function Editor({
               onClick={() => pdfInput.current?.click()}><FileUp size={18} /></IconButton>
             <IconButton label="Revisar fluxo" disabled={!!busy||!!mode||!!outlineMap||!!sceneFrame} onClick={()=>{flush();if(boardSearchOpen)closeBoardSearch(false);setScenesOpen(false);setMinimapOpen(false);setTool('select');setFlowReviewOpen(true)}}><ListTree size={18}/></IconButton>
             <IconButton label="Organizar fluxo" disabled={!!busy} onClick={()=>{flush();setFlowLayout({board:current(),selected:[...selection]})}}><Network size={18}/></IconButton>
+            <IconButton label="Projetar fluxo como mapa" disabled={!!busy || !board.items.some(item => item.kind === 'shape')}
+              onClick={() => { flush(); setMapFlow({ kind: 'flow-to-map', board: current(), selected: [...selection] }); }}><GitFork size={18}/></IconButton>
             <IconButton label="Salvar como modelo" disabled={!!busy} onClick={()=>{canvas.current?.finish();setModelSave(current())}}><BookmarkPlus size={18}/></IconButton>
             <IconButton label="Inserir modelo" disabled={!!busy} onClick={()=>{canvas.current?.finish();setModelGallery(true)}}><CopyPlus size={18}/></IconButton>
             <IconButton label="Localizar no quadro" title="Localizar no quadro (Ctrl+F)" disabled={!!busy||present||!!mode||!!outlineMap||!!sceneFrame} onClick={openBoardSearch}><Search/></IconButton>
@@ -1911,6 +1916,7 @@ export function Editor({
                       Renomear tópico
                     </button>
                     <button type="button" onClick={() => setRelationsOpen(true)}>Relações entre tópicos</button>
+                    <button type="button" onClick={() => { flush(); setMapFlow({ kind: 'map-to-flow', board: current(), mapId: item.id, topicId: topic.id }); }}>Converter ramo em fluxograma</button>
                     <select aria-label="Operações do ramo" value="" onChange={event => {
                       const action = event.target.value;
                       if (Object.hasOwn(placementNames, action)) setPlacement(action as PlacementAction);
@@ -2271,6 +2277,17 @@ export function Editor({
       )}
       {flowEdit&&<FlowEditDialog edit={flowEdit} onClose={()=>{setFlowEdit(undefined);requestAnimationFrame(()=>canvas.current?.focus())}} onApply={(next,id)=>{if(current()!==flowEdit.board){notice('O quadro mudou. Abra novamente a operação para conferir os percursos.');setFlowEdit(undefined);return;}change(next);setSelection(id?[id]:[]);setFlowEdit(undefined);requestAnimationFrame(()=>{canvas.current?.focus();if(id)canvas.current?.edit()})}}/>}
       {flowLayout&&<FlowLayoutDialog board={flowLayout.board} selected={flowLayout.selected} onClose={()=>{setFlowLayout(undefined);requestAnimationFrame(()=>canvas.current?.focus())}} onApply={(next,ids,box)=>{if(current()!==flowLayout.board){notice('O quadro mudou. Abra novamente a organização.');setFlowLayout(undefined);return;}change(next);setSelection([...ids]);setFlowLayout(undefined);if(box)onCamera({x:box.x+box.w/2,y:box.y+box.h/2,zoom:Math.max(.08,Math.min(1,(viewSize.w-100)/Math.max(box.w,1),(viewSize.h-180)/Math.max(box.h,1)))});requestAnimationFrame(()=>canvas.current?.focus())}}/>}
+      {mapFlow && <MapFlowDialog request={mapFlow} onClose={() => { setMapFlow(undefined); requestAnimationFrame(() => canvas.current?.focus()); }}
+        onApply={(next, focusId, focusTopicId, warnings, box) => {
+          if (current() !== mapFlow.board) { notice('O quadro mudou. Abra novamente a conversão para revisar a prévia.'); setMapFlow(undefined); return; }
+          change(next); setMapFlow(undefined);
+          if (focusId) selectItem(focusId, focusTopicId);
+          if (box) onCamera({ x: box.x + box.w / 2, y: box.y + box.h / 2,
+            zoom: Math.max(.08, Math.min(1, (viewSize.w - 100) / Math.max(box.w, 1), (viewSize.h - 180) / Math.max(box.h, 1))) });
+          const createdMap = focusTopicId ? next.items.find((value): value is MindMap => value.kind === 'mind-map' && value.topics.some(topic => topic.id === focusTopicId)) : undefined;
+          requestAnimationFrame(() => { if (createdMap && focusTopicId) canvas.current?.focusTopic(createdMap.id, focusTopicId); else canvas.current?.focus(); });
+          if (warnings?.length) notice(warnings.join(' '));
+        }} />}
       {exportDoc && <ExportDialog board={exportDoc.board} selected={exportDoc.selected}
         onExportBoard={() => persist('export')}
         onClose={() => setExportDoc(undefined)}

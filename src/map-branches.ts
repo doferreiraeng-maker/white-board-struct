@@ -76,6 +76,7 @@ export function graftBranch(map: MindMap, parentId: string, branch: MindMap) {
   const ids = new Map(branch.topics.map(t => [t.id, uid()]));
   const topics = branch.topics.map(t => ({
     id: ids.get(t.id)!, label: t.label,
+    ...(t.parentLabel && { parentLabel: t.parentLabel }),
     ...(t.layoutMode && { layoutMode: t.layoutMode }),
     ...(t.id === branch.rootId && branch.layoutMode && branch.layoutMode !== 'radial' && { layoutMode: branch.layoutMode }), ...(t.collapsed && { collapsed: true }), parentId: t.parentId === null ? parentId : ids.get(t.parentId)!,
   }));

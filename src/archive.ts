@@ -47,6 +47,7 @@ const color = (v: unknown) => typeof v === 'string' && /^#[a-f\d]{6}$/i.test(v);
 const positive = (v: unknown, max: number) => number(v) && v > 0 && v <= max;
 function isTopic(v: unknown): v is MindMapTopic {
   return object(v) && id(v.id) && (v.parentId === null || id(v.parentId)) &&
+    (v.parentLabel === undefined || (v.parentId !== null && string(v.parentLabel, 2000))) &&
     (v.layoutMode === undefined || v.layoutMode === 'org' || v.layoutMode === 'list') &&
     (v.pin === undefined || (v.parentId !== null && point(v.pin))) &&
     (v.collapsed === undefined || typeof v.collapsed === 'boolean') &&
@@ -227,7 +228,8 @@ function writeManifest(board: Board, camera: Camera, assets: Record<string, stri
   if(!styled.every(isItem))throw broken();
   const newShapes=items.filter(item=>item.kind==='shape'&&(item.shape==='input-output'||item.shape==='document'));
   if(!newShapes.every(isItem))throw broken();
-  const version = mapRelations?.length ? 14 : newShapes.length ? 13 : styled.length ? 12 : anchored.length ? 11 : transformed.length ? 10 : equations.length ? 9 : notes.length ? 8
+  const hierarchyLabels = items.some(item => item.kind === 'mind-map' && item.topics.some(topic => topic.parentLabel !== undefined));
+  const version = hierarchyLabels ? 15 : mapRelations?.length ? 14 : newShapes.length ? 13 : styled.length ? 12 : anchored.length ? 11 : transformed.length ? 10 : equations.length ? 9 : notes.length ? 8
     : background !== undefined || snap !== undefined ? 7 : captions.some(hasTextBoxStyle) ? 6
     : items.some(item => item.kind === 'ink' && hasInkPressure(item.points)) ? 5
     : items.some(item => item.kind === 'ink' && (item.opacity !== undefined || item.tip !== undefined)) ? 4
@@ -301,7 +303,7 @@ function readManifest(raw: Uint8Array) {
   if (!object(manifest) || manifest.format !== FORMAT) throw broken();
   const version = manifest.version;
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) throw broken();
-  if (version <= 14)
+  if (version <= 15)
     return normalizeManifest(manifest, version);
   throw new Error(`O formato .wbs v${version} precisa de uma versão mais recente do WhiteboardStruct.`);
 }
@@ -341,6 +343,7 @@ function normalizeManifest(manifest: Record<string, unknown>, version: number) {
   if (version < 11 && items.some(item => item.kind === 'edge' && (item.fromPort !== undefined || item.toPort !== undefined))) throw broken();
   if (version < 12 && items.some(item => item.kind === 'edge' && styledEdge(item))) throw broken();
   if (version < 13 && items.some(item=>item.kind==='shape'&&(item.shape==='input-output'||item.shape==='document'))) throw broken();
+  if (version < 15 && items.some(item => item.kind === 'mind-map' && item.topics.some(topic => topic.parentLabel !== undefined))) throw broken();
   if (!validObjectIds(items)) throw broken();
   const shapes = new Set(items.filter((i) => i.kind === 'shape').map((i) => i.id));
   if (items.some((i) => i.kind === 'edge' && (!shapes.has(i.from) || !shapes.has(i.to)))) throw broken();

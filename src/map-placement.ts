@@ -23,7 +23,7 @@ export function detachBranch(board: Board, map: MindMap, id: string, newId: stri
     throw new Error('Não foi possível destacar este ramo.');
   const center = topicCenter(map, id), ids = descendants(map, id);
   const topics = map.topics.filter(t => ids.has(t.id)).map(t => t.id === id
-    ? { ...t, parentId: null, pin: undefined, side: undefined, layoutMode: undefined }
+    ? { ...t, parentId: null, parentLabel: undefined, pin: undefined, side: undefined, layoutMode: undefined }
     : translatePin(t, -center.x, -center.y));
   const detached = withBranchSides({ ...map, ...at, id: newId, rootId: id, layoutMode: effectiveLayout(map, id), topics });
   const remaining = replace(board, { ...map, topics: map.topics.filter(t => !ids.has(t.id)) });

@@ -60,7 +60,7 @@ export type Port = 'auto' | 'north' | 'east' | 'south' | 'west';
 export type BranchLayout = 'org' | 'list';
 export type MapLayoutMode = 'radial' | BranchLayout;
 type BranchSide = 'left' | 'right';
-export type MindMapTopic = { id: string; parentId: string | null; label: string; pin?: Point; layoutMode?: BranchLayout; collapsed?: boolean; side?: BranchSide };
+export type MindMapTopic = { id: string; parentId: string | null; label: string; parentLabel?: string; pin?: Point; layoutMode?: BranchLayout; collapsed?: boolean; side?: BranchSide };
 export type MindMap = Protection & Point & {
   id: string;
   kind: 'mind-map';
