@@ -9,10 +9,13 @@ import tempfile
 import time
 from zipfile import ZipFile
 
+from pdf_fixture import class_pdf
+
 FIXTURE = Path(__file__).parent / "fixtures" / "whiteboardstruct-0.1.0.wbs"
 MIME = "application/vnd.openstruct.whiteboard"
 APP_ID = "br.com.openstruct.whiteboardstruct"
 WINDOWS = sys.platform == "win32"
+PDF_BOOKMARK = "PDFs de teste do WhiteboardStruct"
 
 
 def until(probe, description, seconds=55):
@@ -79,6 +82,59 @@ class LinuxWindow:
         text = self.find("Título do quadro")
         return text.queryText().getText(0, -1) if text is not None else None
 
+    def choose_file(self, path):
+        import ctypes as c
+        import pyatspi
+
+        self.click("Importar páginas de PDF")
+        def picker():
+            for item in self.elements():
+                role, name = item.getRoleName(), (item.name or "").lower()
+                if (role in ("file chooser", "dialog") and name.startswith(("open", "abrir", "select file"))
+                        and item.getState().contains(pyatspi.STATE_SHOWING)):
+                    return item
+            return None
+
+        chooser = until(picker, "seletor nativo de PDF")
+        # The Linux package test runs inside xvfb with the X11 GTK backend.
+        x11, xtst = c.CDLL("libX11.so.6"), c.CDLL("libXtst.so.6")
+        x11.XOpenDisplay.argtypes = [c.c_char_p]
+        x11.XOpenDisplay.restype = c.c_void_p
+        xtst.XTestFakeMotionEvent.argtypes = [c.c_void_p, c.c_int, c.c_int, c.c_int, c.c_ulong]
+        xtst.XTestFakeButtonEvent.argtypes = [c.c_void_p, c.c_uint, c.c_int, c.c_ulong]
+        x11.XSync.argtypes = [c.c_void_p, c.c_int]
+        x11.XCloseDisplay.argtypes = [c.c_void_p]
+        display = x11.XOpenDisplay(None)
+        assert display, "display X11 indisponível"
+
+        def point(names):
+            todo = list(chooser)
+            while todo:
+                item = todo.pop()
+                if item is None:
+                    continue
+                todo.extend(item)
+                if item.name not in names or not item.getState().contains(pyatspi.STATE_SHOWING):
+                    continue
+                rect = item.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)
+                if rect.width > 0 and rect.height > 0 and rect.x >= 0 and rect.y >= 0:
+                    return rect.x + rect.width // 2, rect.y + rect.height // 2
+            return None
+
+        def click(names):
+            x, y = until(lambda: point(names), " / ".join(names))
+            xtst.XTestFakeMotionEvent(display, -1, x, y, 0)
+            xtst.XTestFakeButtonEvent(display, 1, 1, 0)
+            xtst.XTestFakeButtonEvent(display, 1, 0, 0)
+            x11.XSync(display, 0)
+
+        try:
+            click((PDF_BOOKMARK,))
+            click((path.name, path.stem))
+            click(("Open", "Abrir"))
+        finally:
+            x11.XCloseDisplay(display)
+
 
 class WindowsWindow:
     def __init__(self):
@@ -99,6 +155,37 @@ class WindowsWindow:
     def title(self):
         item = self.find("Título do quadro")
         return item.get_value() if item is not None else None
+
+    def choose_file(self, path):
+        from pywinauto import Desktop
+        from pywinauto.keyboard import send_keys
+        import win32api
+        import win32gui
+
+        desktop = Desktop(backend="win32")
+        trigger = until(lambda: self.find("Importar páginas de PDF"), "ação de importação de PDF")
+        # The HTML picker requires a real click with a user gesture.
+        trigger.click_input()
+
+        def chooser():
+            handle = win32gui.GetForegroundWindow()
+            if handle and win32gui.GetClassName(handle) == "#32770":
+                return desktop.window(handle=handle).wrapper_object()
+            return None
+
+        dialog = until(chooser, "seletor de arquivo em primeiro plano")
+        dialog.set_focus()
+        # Normalize DOS short paths, then quote any pywinauto metacharacters.
+        filename = win32api.GetLongPathName(str(path))
+        literal = "".join("{" + char + "}" if char in "+^%~{}()" else char for char in filename)
+        send_keys("%n^a" + literal + "{ENTER}", with_spaces=True)
+
+    def diagnostics(self):
+        for window in self.desktop.windows(title_re=".*WhiteboardStruct.*"):
+            for item in window.descendants():
+                label = item.element_info.name or ""
+                if label:
+                    print(item.element_info.control_type, ascii(label[:180]), flush=True)
 
 
 def make_lesson(path, title, version=1):
@@ -137,15 +224,58 @@ def integrate(package, root, sample):
     app.chmod(0o755)
     os.environ.update(XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
                       APPIMAGE_EXTRACT_AND_RUN="1", NO_AT_BRIDGE="0")
+    bookmarks = root / "config" / "gtk-3.0" / "bookmarks"
+    bookmarks.parent.mkdir(parents=True)
+    bookmarks.write_text(f"{(root / 'pdfs').as_uri()} {PDF_BOOKMARK}\n", encoding="utf-8")
     subprocess.run([str(app), "--integrar"], check=True, timeout=120)
     assert MIME in subprocess.check_output(["gio", "info", "-a", "standard::content-type", str(sample)], text=True)
     assert APP_ID + ".desktop" in subprocess.check_output(["xdg-mime", "query", "default", MIME], text=True)
     return root / "config"
 
 
+def check_pdf(ui, root, saved):
+    folder = root / "pdfs"
+    restricted, source = folder / "restrito.pdf", folder / "apostila-nativa.pdf"
+    restricted.write_bytes(class_pdf(password="senha"))
+    original = class_pdf(total=3)
+    source.write_bytes(original)
+    ui.choose_file(restricted)
+    until(lambda: ui.find("PDF é protegido por senha", contains=True), "diagnóstico de senha do PDF local")
+    print("Diagnóstico de senha confirmado no WebView instalado.", flush=True)
+    ui.click("Cancelar")
+    ui.choose_file(source)
+    ui.click("Selecionar tudo")
+    ui.click("Importar páginas")
+    until(lambda: ui.find("apostila-nativa · página 3"), "fundo importado no WebView instalado")
+    ui.click("Salvar")
+
+    def document():
+        with ZipFile(saved) as archive:
+            board = json.loads(archive.read("board.json"))["board"]
+            pages = [item for item in board["items"] if item.get("backdrop")]
+            if not pages:
+                return None
+            assert len(pages) == 3 and all(item.get("locked") for item in pages)
+            assert pages[0]["h"] > pages[0]["w"] and pages[2]["w"] > pages[2]["h"]
+            assert all(archive.read(f'assets/{item["asset"]}.png').startswith(b'\x89PNG') for item in pages)
+            assert [scene["title"] for scene in board["scenes"][-3:]] == [f"apostila-nativa · página {n}" for n in (1, 2, 3)]
+            return board
+
+    until(document, "páginas incorporadas ao arquivo da biblioteca")
+    assert source.read_bytes() == original
+    source.unlink()
+    ui.click("Voltar para Meus quadros")
+    until(lambda: ui.find("Novo quadro"), "biblioteca após a importação")
+    launch(saved)
+    until(lambda: ui.title() == "Aula da biblioteca", "reabertura sem o PDF de origem")
+    until(lambda: ui.find("apostila-nativa · página 3"), "nome acessível de página reaberta")
+    print("PDF local importado e quadro reaberto sem o arquivo de origem.", flush=True)
+
+
 def check(package, root):
     library = root / "Biblioteca"
     library.mkdir()
+    (root / "pdfs").mkdir()
     external = root / "Aula – seção 2.wbs"
     member = library / external.name
     invalid = root / "Versão futura.wbs"
@@ -184,13 +314,13 @@ def check(package, root):
         launch(member)
         ui.click("Descartar")
         until(lambda: ui.title() == "Aula da biblioteca", "retorno à aula original")
+        check_pdf(ui, root, member)
         ui.click("Voltar para Meus quadros")
         until(lambda: ui.find("Novo quadro"), "biblioteca acessível")
         assert len(list(library.glob("*.wbs"))) == 2
         print("Pacote verificado com abertura inicial e segunda ativação, cancelamento, cópia, descarte e versão incompatível.")
     except Exception:
-        if not WINDOWS:
-            ui.diagnostics()
+        ui.diagnostics()
         raise
     finally:
         if old is None:
