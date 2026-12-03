@@ -28,6 +28,7 @@ export function moveBranch(map: MindMap, id: string, targetId: string, placement
   const side = parentId === map.rootId ? neighborSide : undefined;
   const moved: MindMapTopic = { ...source, id, label: source.label, parentId, ...(source.pin && { pin: source.pin }), ...(source.layoutMode && { layoutMode: source.layoutMode }), ...(source.collapsed && { collapsed: true }) };
   if (side) moved.side = side;
+  else if (parentId !== map.rootId) delete moved.side;
   topics.splice(index, 0, moved);
   return revealTopic(withBranchSides({ ...map, topics }), id);
 }

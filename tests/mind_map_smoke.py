@@ -445,7 +445,7 @@ def check_layout_modes(browser, url):
             )
 
         def edit(group, mode):
-            button(page, "Disposição do mapa").click()
+            button(page, "Aparência e disposição").click()
             field = page.get_by_role("group", name=group, exact=True)
             field.get_by_role("button", name=mode, exact=True).click()
             expect(field.get_by_role("button", name=mode, exact=True)).to_have_attribute("aria-pressed", "true")
@@ -478,7 +478,7 @@ def check_layout_modes(browser, url):
         assert save_card() != radial_card
         assert positions() == mixed
         topic_on(page, "A").click()
-        button(page, "Disposição do mapa").click()
+        button(page, "Aparência e disposição").click()
         for group, mode in [("Mapa inteiro", "Organograma"), ("Ramo «A»", "Lista vertical")]:
             expect(page.get_by_role("group", name=group).get_by_role("button", name=mode)).to_have_attribute("aria-pressed", "true")
 
