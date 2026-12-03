@@ -72,7 +72,12 @@ export function branchMaps(map: MindMap, selected: ReadonlySet<string>): MindMap
     const ids = descendants(map, root.id);
     const origin = topicCenter(map, root.id);
     return withBranchSides({ ...map, id: uid(), layoutMode: effectiveLayout(map, root.id), rootId: root.id, topics: map.topics.filter(t => ids.has(t.id))
-      .map(t => t === root ? { ...t, parentId: null, pin: undefined } : translatePin(t, -origin.x, -origin.y)) });
+      .map(t => {
+        if (t !== root) return translatePin(t, -origin.x, -origin.y);
+        const detached = { ...t, parentId: null, pin: undefined };
+        delete detached.side;
+        return detached;
+      }) });
   });
 }
 
