@@ -49,3 +49,13 @@ test('copiar um filho da raiz remove o lado externo para manter a raiz portátil
   assert.equal(fragment.items[0].rootId, 'A');
   assert.equal(fragment.items[0].topics[0].side, undefined);
 });
+test('mover um filho da raiz para dentro de um ramo remove o lado radial externo', () => {
+  const source = example();
+  const rootChild = source.topics.find(topic => topic.id === 'B');
+  assert.ok(rootChild.side);
+  const moved = moveBranch(source, 'B', 'Ensaios', 'child');
+  const topic = moved.topics.find(item => item.id === 'B');
+  assert.equal(topic.parentId, 'Ensaios');
+  assert.equal(topic.side, undefined);
+  assert.doesNotThrow(() => pack({ ...blank(), items: [moved] }, initialCamera));
+});
